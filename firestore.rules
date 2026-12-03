@@ -1,14 +1,35 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Hvert lag ligger under lag/{nøkkel}, der nøkkelen er laget av lagkoden.
-    // Ingen kan liste alle lag, så uten koden finner man ikke dataene.
-    match /lag/{key} {
-      allow get, create: if request.auth != null;
-      allow list, update, delete: if false;
-      match /{rest=**} {
-        allow read, write: if request.auth != null;
-      }
+    function innlogget() { return request.auth != null; }
+    function sti(p) { return /databases/$(database)/documents/$(p); }
+    // Admin: e-post/passord-bruker som har et dokument admins/{uid} (legges inn for hånd i konsollen).
+    function erAdmin() { return innlogget() && exists(sti('admins/' + request.auth.uid)); }
+    // Sjåfør: har registrert en kode som finnes og er aktiv.
+    function erSjafor() {
+      return innlogget()
+        && exists(sti('sjaforer/' + request.auth.uid))
+        && get(sti('koder/' + get(sti('sjaforer/' + request.auth.uid)).data.kode)).data.aktiv == true;
+    }
+
+    match /admins/{uid} {
+      allow get: if innlogget() && request.auth.uid == uid;
+    }
+    // Kodene er dokument-id-er. Sjåfører kan slå opp én kode, men ikke liste dem.
+    match /koder/{kode} {
+      allow get: if innlogget();
+      allow list, create, update, delete: if erAdmin();
+    }
+    match /sjaforer/{uid} {
+      allow get: if (innlogget() && request.auth.uid == uid) || erAdmin();
+      allow list, delete: if erAdmin();
+      allow create, update: if innlogget() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['kode', 'tid'])
+        && exists(sti('koder/' + request.resource.data.kode));
+    }
+    // Turer, blomster og innstillinger.
+    match /data/{rest=**} {
+      allow read, write: if erAdmin() || erSjafor();
     }
   }
 }

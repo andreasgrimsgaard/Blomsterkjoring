@@ -29,8 +29,20 @@ Eksempel: `blomster.uraedd.no`.
 6. Kopier objektet `firebaseConfig` og lim det inn i `site/config.js` som `firebase: { ... }`.
 7. **Authentication → Settings → Authorized domains**: legg til domenet ditt og `andreasgrimsgaard.github.io`.
 
-Første gang du åpner appen, skriver du inn en lagkode du finner på selv og trykker **Opprett nytt lag**. Gi den samme koden til sjåførene. Velg en kode som ikke er lett å gjette, gjerne tre ord, for den beskytter navn og adresser.
+8. **Authentication → Sign-in method**: slå også på **E-post/passord**.
 
-## Bytte lagkode
+## 4. Lag admin-brukeren (5 min)
 
-Be sjåførene trykke **Bytt lagkode** nederst på forsiden og skrive inn den nye koden. En ny kode gir et nytt, tomt lag.
+1. **Authentication → Users → Add user**: skriv inn e-post og et sterkt passord for admin.
+2. Kopier **User UID** for brukeren du nettopp laget.
+3. **Firestore Database → Data → Start collection**: kall samlingen `admins`. Lim inn UID-en som **Document ID**, og legg til feltet `navn` med navnet til admin. Lagre.
+4. Lim inn reglene fra `firestore.rules` på nytt under **Regler**, og trykk **Publiser**.
+
+Flere admins legges til på samme måte.
+
+## Daglig bruk
+
+- **Admin** åpner appen, trykker **Logg inn som admin** og logger inn med e-post og passord. Øverst på forsiden ligger **Admin og lageroversikt** med telleverket, sjåførkodene og status for alle sjåførene.
+- **Sjåførkoder** lager du under Admin. Skriv hvem eller hvilken bil koden er til, og trykk **Lag ny kode**. Sjåføren skriver koden inn første gang, og telefonen husker den.
+- **Deaktiver** en kode for å stenge ute alle telefoner som har brukt den.
+- **Fakturagrunnlag:** knappen under Telleverk laster ned en fil som åpnes i Excel. Den har én linje per blomst og totalt, levert og ikke levert nederst.
