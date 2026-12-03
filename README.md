@@ -22,6 +22,7 @@ Sjåføren tar bilde av merkelappene på blomstene. Appen leser navn og adresse,
 3. **Adresseoppslag:** adressen slås opp i `adresser.txt`. Søket tåler vanlige forkortelser som «gt.» og «vn.», og små skrivefeil.
 4. **Rute:** appen finner nærmeste stopp først og forbedrer rekkefølgen med 2-opt. Ruten starter ved lageret hvis det er satt.
 5. **Kjør:** appen viser neste stopp med knappene «Naviger hit», «Levert» og «Ikke hjemme». Hele ruten kan åpnes i Google Maps i etapper på 9 stopp, eller 3 stopp hvis telefonen ikke klarer 9.
+   Når sjåføren trykker «Levert» eller «Ikke hjemme», åpnes kameraet for å skanne QR-koden på blomsten. Koden lagres på blomsten, og hvis den er en lenke, kan sjåføren åpne Bryns Blomsters registrering med ett trykk. Admin ser hvor mange som er skannet, og hvilke som mangler.
 6. **Oversikt:** appen viser leverte blomster per postnummer og en liste over dem som ikke var hjemme.
 
 ## Egen nettside

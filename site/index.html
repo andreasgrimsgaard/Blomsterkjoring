@@ -60,6 +60,11 @@ label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px;color:var(-
 .num{font:700 15px "Barlow Condensed",sans-serif;color:var(--red);margin-right:6px}
 .chip{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;background:var(--soft);color:var(--red);white-space:nowrap}
 .chip.g{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
+.qrov{position:fixed;inset:0;z-index:50;background:#111;color:#fff;display:flex;flex-direction:column;padding:16px;gap:12px;overflow:auto}
+.qrov video{width:100%;max-width:520px;aspect-ratio:1;object-fit:cover;border-radius:14px;background:#000;align-self:center}
+.qrov .ramme{position:relative;align-self:center;width:100%;max-width:520px}
+.qrov .ramme::after{content:'';position:absolute;inset:18%;border:3px solid #fff;border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.25);pointer-events:none}
+.qrov h3{margin:0;font-size:22px}.qrov .note{color:#ddd}.qrov .btn,.qrov button{min-height:52px}
 .chip.a{background:color-mix(in srgb,var(--amber) 18%,transparent);color:var(--amber)}
 .strip{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0 4px}
 .strip i{width:16px;height:22px;border-radius:2px 5px 5px 2px;background:var(--line);position:relative}
@@ -306,8 +311,8 @@ function editForm(s){return `<form class="panel" id="editF" data-id="${esc(s?.id
   <div class="row" style="margin-top:12px"><button class="pri">Lagre</button><button type="button" data-act="cancel" class="ghost">Avbryt</button>${s?`<span class="grow"></span>${S.confirm===s.id?`<button type="button" class="warn" data-act="del" data-id="${esc(s.id)}">Ja, fjern lappen</button>`:`<button type="button" class="ghost" data-act="askdel" data-id="${esc(s.id)}">Fjern</button>`}`:''}</div></form>`}
 function tagHtml(s,i,mode){const geo=s.lat==null?`<span class="chip a">fant ikke adressen</span>`:s.geo==='postnr'?`<span class="chip a">sjekk postnr</span>`:s.geo!=='eksakt'?`<span class="chip a">omtrentlig plass</span>`:'';
   return `<div class="tag ${esc(s.status)}"><div class="row"><div class="grow"><div class="nm">${mode==='kjor'?`<span class="num">${i+1}</span>`:''}${esc(s.navn||'(uten navn)')}</div><div class="ad">${esc(s.adresse)}, ${esc(s.postnr)} ${esc(s.poststed)}</div>
-  <div class="meta">${s.telefon?`Tlf ${esc(s.telefon)} `:''}${s.merknad?esc(s.merknad)+' ':''}${geo} ${s.status!=='venter'?`<span class="chip ${s.status==='levert'?'g':'a'}">${stLabel[s.status]} ${s.tid?new Date(s.tid).toLocaleTimeString('nb-NO',{hour:'2-digit',minute:'2-digit'}):''}</span>`:''}</div></div>
-  ${mode==='kjor'?(s.status==='venter'?`<button class="small ok" data-st="levert" data-id="${esc(s.id)}">Levert</button>`:`<button class="small ghost" data-st="venter" data-id="${esc(s.id)}">Angre</button>`):mode==='liste'?'':`<button class="small ghost" data-act="edit" data-id="${esc(s.id)}">Rett</button>`}</div></div>`}
+  <div class="meta">${s.telefon?`Tlf ${esc(s.telefon)} `:''}${s.merknad?esc(s.merknad)+' ':''}${geo} ${s.status!=='venter'?`<span class="chip ${s.status==='levert'?'g':'a'}">${stLabel[s.status]} ${s.tid?new Date(s.tid).toLocaleTimeString('nb-NO',{hour:'2-digit',minute:'2-digit'}):''}</span> ${s.qr?'<span class="chip g">QR skannet</span>':'<span class="chip">QR ikke skannet</span>'}`:''}</div></div>
+  ${mode==='kjor'?(s.status==='venter'?`<button class="small ok" data-st="levert" data-id="${esc(s.id)}">Levert</button>`:`${s.qr?'':`<button class="small" data-act="skannqr" data-id="${esc(s.id)}">Skann QR</button>`}<button class="small ghost" data-st="venter" data-id="${esc(s.id)}">Angre</button>`):mode==='liste'?'':`<button class="small ghost" data-act="edit" data-id="${esc(s.id)}">Rett</button>`}</div></div>`}
 function lapperView(t,list){
   const missing=list.filter(s=>s.lat==null).length;
   return `<div class="drop"><p style="margin:0 0 10px"><b>Ta bilde av lappene.</b> Telefonen leser navn og adresse, og du kan rette det som blir feil.</p>
@@ -381,6 +386,7 @@ function telleverk(){
    <div><div class="score" style="font-size:clamp(36px,10vw,56px);color:var(--red)">${all.length-lev}</div><div class="note">Ikke levert</div></div></div>
   <div class="bar" style="margin:14px 0 8px"><b style="width:${all.length?lev/all.length*100:0}%"></b></div>
   <p class="note" style="margin:0">Ikke levert består av ${ih} ikke hjemme og ${ven} som ikke er kjørt ennå.</p>
+  ${(()=>{const reg=all.filter(b=>b.status!=='venter'),uten=reg.filter(b=>!b.qr);return reg.length?`<p class="note" style="margin:8px 0 0"><b>QR skannet hos Bryns:</b> ${reg.length-uten.length} av ${reg.length} registrerte.${uten.length?` <b style="color:var(--red)">${uten.length} mangler skanning:</b> ${uten.slice(0,12).map(b=>esc(b.navn||b.adresse)+' ('+esc(S.turer.find(t=>t.id===b.tur)?.sjafor||'?')+')').join(', ')}${uten.length>12?' …':''}`:''}</p>`:''})()}
   <div class="row" style="margin-top:12px"><button data-act="csv" ${all.length?'':'disabled'}>Last ned fakturagrunnlag (Excel/CSV)</button></div></div>`}
 function koderView(){
   const bruk=k=>S.sjaforer.filter(x=>x.kode===k).length;
@@ -396,8 +402,8 @@ function adminView(){
   return telleverk()+koderView()+oversiktView()+(S.demo?'':`<p class="note" style="margin-top:24px"><button class="small ghost" data-act="loggut">Logg ut</button></p>`)}
 function lastNedCsv(){
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const st={levert:'Levert',ikkehjemme:'Ikke hjemme',venter:'Ikke kjørt'};
-  const rows=[['Sjåfør','Mottaker','Adresse','Postnr','Poststed','Status','Tidspunkt'].map(q).join(';')];
-  for(const b of S.blomster.slice().sort(byAdr))rows.push([S.turer.find(t=>t.id===b.tur)?.sjafor,b.navn,b.adresse,b.postnr,b.poststed,st[b.status]||b.status,b.tid?new Date(b.tid).toLocaleString('nb-NO'):''].map(q).join(';'));
+  const rows=[['Sjåfør','Mottaker','Adresse','Postnr','Poststed','Status','Tidspunkt','QR skannet','QR-kode'].map(q).join(';')];
+  for(const b of S.blomster.slice().sort(byAdr))rows.push([S.turer.find(t=>t.id===b.tur)?.sjafor,b.navn,b.adresse,b.postnr,b.poststed,st[b.status]||b.status,b.tid?new Date(b.tid).toLocaleString('nb-NO'):'',b.status==='venter'?'':b.qr?'Ja':'Nei',b.qr||''].map(q).join(';'));
   const lev=S.blomster.filter(b=>b.status==='levert').length;
   rows.push('',[q('Totalt'),S.blomster.length].join(';'),[q('Levert'),lev].join(';'),[q('Ikke levert'),S.blomster.length-lev].join(';'));
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}));
@@ -417,6 +423,49 @@ function render(){
 setInterval(()=>{if(S.view.v==='admin')render()},60000);
 document.addEventListener('focusout',()=>setTimeout(()=>{if(S.pending)render()},0));
 
+/* ---------- QR-skanning (sjekkpunkt mot Bryns Blomster) ---------- */
+let QR=null;
+const erUrl=t=>/^https?:\/\/\S+$/i.test(String(t||'').trim());
+function qrLukk(){if(!QR)return;QR.stopp=true;QR.stream?.getTracks().forEach(t=>t.stop());QR.el.remove();QR=null}
+async function qrLagre(s,st,kode){
+  const now=new Date().toISOString();
+  await guard(S.db.doc('blomster/'+s.id).update(kode?{status:st,tid:s.status===st&&s.tid?s.tid:now,qr:kode,qrTid:now}:{status:st,tid:now,qr:'',qrTid:''}))}
+function qrVis(html){QR.el.innerHTML=html}
+async function qrSkann(s,st){
+  qrLukk();const el=document.createElement('div');el.className='qrov';document.body.appendChild(el);QR={el,stopp:false};
+  const lbl=st==='levert'?'Levert':'Ikke hjemme';
+  const topp=`<h3>Skann QR-koden på blomsten</h3><div class="note">${esc(s.navn||'')} · ${esc(s.adresse||'')}. Status blir «${lbl}». Koden registrerer leveringen hos Bryns Blomster.</div>`;
+  const bunn=`<div class="row"><button type="button" class="ghost grow" id="qrUten" style="color:#fff;border-color:#888">Registrer uten skanning</button><button type="button" class="ghost" id="qrAvbryt" style="color:#fff;border-color:#888">Avbryt</button></div>`;
+  qrVis(topp+`<div class="ramme"><video playsinline muted autoplay></video></div><p class="note" id="qrMsg">Starter kamera …</p>`+bunn);
+  const knapper=()=>{el.querySelector('#qrAvbryt')?.addEventListener('click',qrLukk);
+    el.querySelector('#qrUten')?.addEventListener('click',async e=>{const b=e.currentTarget;
+      if(b.dataset.sikker){qrLukk();await qrLagre(s,st,'');return}
+      b.dataset.sikker=1;b.textContent='Ja, registrer uten QR (husk å skanne den senere)';b.style.borderColor='#f2a33a';b.style.color='#f2a33a'})};
+  knapper();
+  const msg=t=>{const m=el.querySelector('#qrMsg');if(m)m.textContent=t};
+  let det=null;
+  try{if('BarcodeDetector' in window&&(await BarcodeDetector.getSupportedFormats()).includes('qr_code'))det=new BarcodeDetector({formats:['qr_code']})}catch{}
+  if(!det&&!window.jsQR){try{await new Promise((ok,err)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';sc.onload=ok;sc.onerror=err;document.head.appendChild(sc)})}catch{msg('Fikk ikke lastet QR-leseren. Sjekk nettet, eller registrer uten skanning.');return}}
+  if(!QR||QR.el!==el)return;
+  try{QR.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:1280}},audio:false})}
+  catch(e){msg('Fikk ikke tilgang til kameraet. Gi nettsiden lov til å bruke kameraet i nettleseren, eller registrer uten skanning.');return}
+  if(!QR||QR.el!==el){QR?.stream?.getTracks().forEach(t=>t.stop());return}
+  const v=el.querySelector('video');v.srcObject=QR.stream;try{await v.play()}catch{}
+  msg('Hold QR-koden inni rammen.');
+  const c=document.createElement('canvas'),cx=c.getContext('2d',{willReadFrequently:true});
+  const tikk=async()=>{if(!QR||QR.stopp||QR.el!==el)return;let kode=null;
+    try{if(v.readyState>=2){if(det){const r=await det.detect(v);kode=r[0]?.rawValue||null}
+      else{const w=v.videoWidth,h=v.videoHeight,m=Math.min(w,h,900),sx=(w-m)/2,sy=(h-m)/2;c.width=m;c.height=m;cx.drawImage(v,sx,sy,m,m,0,0,m,m);const r=jsQR(cx.getImageData(0,0,m,m).data,m,m,{inversionAttempts:'dontInvert'});kode=r?.data||null}}}catch{}
+    if(kode){navigator.vibrate?.(120);QR.stream?.getTracks().forEach(t=>t.stop());await qrLagre(s,st,kode);
+      qrVis(`<h3 style="color:#4fc287">QR skannet. ${lbl} er registrert.</h3><div class="note">${esc(s.navn||'')} · ${esc(s.adresse||'')}</div>
+      ${erUrl(kode)?`<p class="note">Fullfør registreringen hos Bryns Blomster: åpne lenken og svar «${lbl}».</p><a class="btn ok" href="${esc(kode.trim())}" target="_blank" rel="noopener" id="qrBryns">Åpne Bryns-registreringen</a>`:`<p class="note">Kode: ${esc(kode)}</p>`}
+      <button type="button" class="pri" id="qrFerdig">Ferdig, neste stopp</button>`);
+      el.querySelector('#qrBryns')?.addEventListener('click',()=>setTimeout(qrLukk,300));
+      el.querySelector('#qrFerdig').addEventListener('click',qrLukk);return}
+    setTimeout(tikk,det?150:250)};
+  tikk()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')qrLukk()});
+
 /* ---------- hendelser ---------- */
 $('#home').onclick=()=>go({v:'home'});
 document.addEventListener('click',async e=>{
@@ -424,9 +473,11 @@ document.addEventListener('click',async e=>{
   if(b.dataset.open){go({v:'tur',id:b.dataset.open});S.tab=ordered(b.dataset.open).length&&tur()?.rutet?'kjor':'lapper';render();return}
   if(b.dataset.go){go({v:b.dataset.go});return}
   if(b.dataset.tab){S.tab=b.dataset.tab;S.edit=null;render();return}
-  if(b.dataset.st){const s=S.blomster.find(x=>x.id===b.dataset.id);if(!s)return;b.disabled=true;
-    await guard(S.db.doc('blomster/'+s.id).update({status:b.dataset.st,tid:b.dataset.st==='venter'?'':new Date().toISOString()}));return}
+  if(b.dataset.st){const s=S.blomster.find(x=>x.id===b.dataset.id);if(!s)return;
+    if(b.dataset.st==='venter'){b.disabled=true;await guard(S.db.doc('blomster/'+s.id).update({status:'venter',tid:'',qr:'',qrTid:''}));return}
+    qrSkann(s,b.dataset.st);return}
   const act=b.dataset.act,t=tur();
+  if(act==='skannqr'){const s=S.blomster.find(x=>x.id===b.dataset.id);if(s)qrSkann(s,s.status);return}
   if(act==='gatemode'){S.gateMode=b.dataset.m;S.gateErr='';render();return}
   if(act==='loggut'){loggUt();return}
   if(act==='csv'){lastNedCsv();return}
