@@ -8,8 +8,11 @@ Sjåføren tar bilde av merkelappene på blomstene. Appen leser navn og adresse,
 
 | Mappe | Hva |
 |---|---|
-| `app/index.html` | Selve appen, publisert som en claude.ai-artifact |
-| `app/adresser.txt` | Kartverkets adresser med koordinater for Porsgrunn, Skien og Bamble |
+| `site/` | Appen som egen nettside (GitHub Pages). Oppsett: se [OPPSETT.md](OPPSETT.md) |
+| `worker/` | Cloudflare-tjeneste som lar Claude lese lappene |
+| `firestore.rules` | Tilgangsregler for Firebase |
+| `app/index.html` | Den første versjonen, som kjører som en claude.ai-artifact |
+| `app/adresser.txt`, `site/adresser.txt` | Kartverkets adresser med koordinater for Porsgrunn, Skien og Bamble |
 | `testlapper/` | 10 testlapper med ekte adresser i 3929 Porsgrunn (navn og telefon er oppdiktet) |
 | `verktoy/lag-testlapper.js` | Skript som lager testlappene (Playwright) |
 
@@ -22,9 +25,13 @@ Sjåføren tar bilde av merkelappene på blomstene. Appen leser navn og adresse,
 5. **Kjør:** appen viser neste stopp med knappene «Naviger hit», «Levert» og «Ikke hjemme». Hele ruten kan åpnes i Google Maps i etapper på 9 stopp, eller 3 stopp hvis telefonen ikke klarer 9.
 6. **Oversikt:** appen viser leverte blomster per postnummer og en liste over dem som ikke var hjemme.
 
-## Hva appen er avhengig av
+## Egen nettside
 
-Appen kjører som en artifact i claude.ai og bruker plattformens egne funksjoner:
+Versjonen i `site/` krever ingen Claude-konto for sjåførene. Lagring skjer i Firebase, og alle sjåfører logger inn med en felles lagkode. Lappene leses av Claude via en liten tjeneste i `worker/`. Hvis den ikke svarer, leses de i telefonen med Tesseract. Uten oppsett kjører siden i demomodus. Se [OPPSETT.md](OPPSETT.md).
+
+## claude.ai-versjonen
+
+Versjonen i `app/` kjører som en artifact i claude.ai og bruker plattformens egne funksjoner:
 
 - `db`: felles lagring. Samlingene er `turer` og `blomster`, og dokumentet `innstillinger/lager` holder adressen til lageret.
 - `sample` med bilder: Claude leser lappene, og det går av kvoten til den som bruker appen.

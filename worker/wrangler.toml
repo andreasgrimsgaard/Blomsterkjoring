@@ -1,0 +1,8 @@
+name = "blomsterkjoring-lapp-leser"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Domenet appen ligger på. Flere skilles med komma.
+TILLATT_OPPRINNELSE = "https://andreasgrimsgaard.github.io"
