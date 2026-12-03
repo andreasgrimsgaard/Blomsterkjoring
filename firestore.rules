@@ -2,14 +2,15 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function innlogget() { return request.auth != null; }
-    function sti(p) { return /databases/$(database)/documents/$(p); }
     // Admin: e-post/passord-bruker som har et dokument admins/{uid} (legges inn for hånd i konsollen).
-    function erAdmin() { return innlogget() && exists(sti('admins/' + request.auth.uid)); }
+    function erAdmin() {
+      return innlogget() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
     // Sjåfør: har registrert en kode som finnes og er aktiv.
     function erSjafor() {
       return innlogget()
-        && exists(sti('sjaforer/' + request.auth.uid))
-        && get(sti('koder/' + get(sti('sjaforer/' + request.auth.uid)).data.kode)).data.aktiv == true;
+        && exists(/databases/$(database)/documents/sjaforer/$(request.auth.uid))
+        && get(/databases/$(database)/documents/koder/$(get(/databases/$(database)/documents/sjaforer/$(request.auth.uid)).data.kode)).data.aktiv == true;
     }
 
     match /admins/{uid} {
@@ -25,7 +26,7 @@ service cloud.firestore {
       allow list, delete: if erAdmin();
       allow create, update: if innlogget() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['kode', 'tid'])
-        && exists(sti('koder/' + request.resource.data.kode));
+        && exists(/databases/$(database)/documents/koder/$(request.resource.data.kode));
     }
     // Turer, blomster og innstillinger.
     match /data/{rest=**} {
