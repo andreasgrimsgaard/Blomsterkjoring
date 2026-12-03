@@ -186,14 +186,13 @@ async function firebaseDb(kode){
   return{root,collection:p=>root.collection(p),doc:p=>{const[c,d]=p.split('/');return root.collection(c).doc(d)}}}
 async function init(){
   loadAdr();
-  if(!CFG.firebase&&!CFG.leser){S.demo=true;start(localDb());return}
+  if(!CFG.firebase){S.demo=true;start(localDb());return}
   const kode=LS.get('kode','');
   if(!kode){S.gate=true;S.loaded=true;render();return}
   await connect(kode,false)}
 async function connect(kode,create){
   S.gateErr='';S.gateBusy=true;S.gate=true;S.loaded=true;render();
   try{S.key=await sha('blomsterkjoring:'+kode.trim().toLowerCase());
-    if(!CFG.firebase){LS.set('kode',kode);S.demo=true;S.gate=false;S.gateBusy=false;start(localDb());return}
     const db=await firebaseDb(kode);const g=await db.root.get();
     if(!g.exists){if(!create){S.gateNew=kode;S.gateBusy=false;render();return}await db.root.set({opprettet:new Date().toISOString()})}
     LS.set('kode',kode);S.gate=false;S.gateNew='';S.gateBusy=false;S.loaded=false;start(db)}
@@ -233,24 +232,14 @@ function parseTags(text){
     const merk=after.filter((x,k)=>x!==tl&&k!==nesteNavn).join(' ');
     out.push({navn:ni>=0?L[ni]:'',adresse:L[ai],postnr:m[1],poststed:tc(m[2].trim()),telefon:tel.trim(),merknad:merk})});
   return out}
-async function jpegB64(file){
-  const bmp=await createImageBitmap(file);const sc=Math.min(1,1600/Math.max(bmp.width,bmp.height));
-  const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
-  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.85));const buf=new Uint8Array(await blob.arrayBuffer());
-  let bin='';for(let i=0;i<buf.length;i+=8192)bin+=String.fromCharCode(...buf.subarray(i,i+8192));return btoa(bin)}
-async function claudeLes(file){
-  const r=await fetch(CFG.leser.replace(/\/$/,'')+'/les',{method:'POST',headers:{'Content-Type':'application/json','X-Lag':S.key||''},body:JSON.stringify({bilde:await jpegB64(file),media_type:'image/jpeg'})});
-  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.feil||('feil '+r.status));return j.lapper||[]}
 async function readPhotos(files){
   const t=tur();if(!t)return;
   for(const f of files)S.queue.push({name:f.name,file:f,state:'venter'});render();
   for(const q of S.queue.filter(q=>q.state==='venter')){
     q.state='leser';render();
-    try{let list=null,via='';
-      if(CFG.leser){try{list=await claudeLes(q.file)}catch(e){via=' (Claude svarte ikke: '+e.message+', leste i telefonen i stedet)'}}
-      if(!list){q.state='leser-lokalt';render();const w=await ocrWorker();const {data}=await w.recognize(await prep(q.file));list=parseTags(data.text)}
+    try{const w=await ocrWorker();const {data}=await w.recognize(await prep(q.file));let list=parseTags(data.text);
       list=list.filter(r=>r&&(r.navn||r.adresse));for(const r of list)await addStop(t.id,r);
-      if(list.length){q.state=`${list.length} lapp${list.length>1?'er':''} lagt til. Sjekk at alt stemmer.`+via}else{q.state='fant ingen lapp. Ta et nytt bilde nærmere, eller skriv inn selv.';q.bad=true}q.done=true}
+      if(list.length){q.state=`${list.length} lapp${list.length>1?'er':''} lagt til. Sjekk at alt stemmer.`}else{q.state='fant ingen lapp. Ta et nytt bilde nærmere, eller skriv inn selv.';q.bad=true}q.done=true}
     catch(e){q.state='Feil: '+(e?.message||e);q.done=true;q.bad=true}
     render()}
   setTimeout(()=>{S.queue=S.queue.filter(q=>!q.done||q.bad);render()},6000)}
@@ -292,10 +281,10 @@ function tagHtml(s,i,mode){const geo=s.lat==null?`<span class="chip a">fant ikke
   ${mode==='kjor'?(s.status==='venter'?`<button class="small ok" data-st="levert" data-id="${esc(s.id)}">Levert</button>`:`<button class="small ghost" data-st="venter" data-id="${esc(s.id)}">Angre</button>`):`<button class="small ghost" data-act="edit" data-id="${esc(s.id)}">Rett</button>`}</div></div>`}
 function lapperView(t,list){
   const missing=list.filter(s=>s.lat==null).length;
-  return `<div class="drop"><p style="margin:0 0 10px"><b>Ta bilde av lappene.</b> Gjerne flere lapper i samme bilde, så lenge teksten er skarp.</p>
+  return `<div class="drop"><p style="margin:0 0 10px"><b>Ta bilde av lappene.</b> Telefonen leser navn og adresse, og du kan rette det som blir feil.</p>
    <div class="row" style="justify-content:center"><label class="btn pri" style="margin:0;color:#fff">Ta bilde<input type="file" accept="image/*" capture="environment" class="hide" id="cam"></label><label class="btn" style="margin:0">Velg bilder<input type="file" accept="image/*" multiple class="hide" id="pick"></label><button data-act="new">Skriv inn selv</button></div>
-   ${CFG.leser?'':'<p class="note" style="margin:10px 0 0">Ett bilde per lapp gir best resultat. Hold telefonen rett over lappen.</p>'}</div>
-  ${S.queue.map(q=>`<div class="${q.bad?'err':'busy'}" style="font-size:14px">${esc(q.name)}: ${esc(q.state==='leser'?(CFG.leser?'Claude leser lappen …':'Leser lappen … (første gang tar det litt tid)'):q.state==='leser-lokalt'?'Leser lappen i telefonen … (første gang tar det litt tid)':q.state)}</div>`).join('')}
+   <p class="note" style="margin:10px 0 0">Ett bilde per lapp gir best resultat. Hold telefonen rett over lappen.</p></div>
+  ${S.queue.map(q=>`<div class="${q.bad?'err':'busy'}" style="font-size:14px">${esc(q.name)}: ${esc(q.state==='leser'?'Leser lappen … (første gang tar det litt tid)':q.state)}</div>`).join('')}
   ${S.edit?editForm(S.edit==='ny'?null:list.find(s=>s.id===S.edit)):''}
   <div class="row" style="margin:16px 0 4px"><h2 class="grow" style="margin:0">${list.length} blomster i bilen</h2><button class="pri" data-act="route" ${list.length?'':'disabled'}>${t.rutet?'Lag ruten på nytt':'Lag rute'}</button></div>
   ${missing?`<p class="note">${missing} adresse${missing>1?'r':''} ble ikke funnet i registeret. Rett dem, ellers legges de sist i ruten.</p>`:''}

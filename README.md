@@ -9,7 +9,6 @@ Sjåføren tar bilde av merkelappene på blomstene. Appen leser navn og adresse,
 | Mappe | Hva |
 |---|---|
 | `site/` | Appen som egen nettside (GitHub Pages). Oppsett: se [OPPSETT.md](OPPSETT.md) |
-| `worker/` | Cloudflare-tjeneste som lar Claude lese lappene |
 | `firestore.rules` | Tilgangsregler for Firebase |
 | `app/index.html` | Den første versjonen, som kjører som en claude.ai-artifact |
 | `app/adresser.txt`, `site/adresser.txt` | Kartverkets adresser med koordinater for Porsgrunn, Skien og Bamble |
@@ -19,7 +18,7 @@ Sjåføren tar bilde av merkelappene på blomstene. Appen leser navn og adresse,
 ## Slik virker appen
 
 1. **Ny tur:** sjåføren skriver inn navnet sitt og eventuelt området.
-2. **Lapper:** sjåføren tar bilde av lappene, gjerne flere i samme bilde. Claude leser av navn, adresse, postnummer, telefon og merknad. Alt kan rettes eller skrives inn for hånd.
+2. **Lapper:** sjåføren tar bilde av lappene. Navn, adresse, postnummer, telefon og merknad blir lest av. Alt kan rettes eller skrives inn for hånd.
 3. **Adresseoppslag:** adressen slås opp i `adresser.txt`. Søket tåler vanlige forkortelser som «gt.» og «vn.», og små skrivefeil.
 4. **Rute:** appen finner nærmeste stopp først og forbedrer rekkefølgen med 2-opt. Ruten starter ved lageret hvis det er satt.
 5. **Kjør:** appen viser neste stopp med knappene «Naviger hit», «Levert» og «Ikke hjemme». Hele ruten kan åpnes i Google Maps i etapper på 9 stopp, eller 3 stopp hvis telefonen ikke klarer 9.
@@ -27,7 +26,7 @@ Sjåføren tar bilde av merkelappene på blomstene. Appen leser navn og adresse,
 
 ## Egen nettside
 
-Versjonen i `site/` krever ingen Claude-konto for sjåførene. Lagring skjer i Firebase, og alle sjåfører logger inn med en felles lagkode. Lappene leses av Claude via en liten tjeneste i `worker/`. Hvis den ikke svarer, leses de i telefonen med Tesseract. Uten oppsett kjører siden i demomodus. Se [OPPSETT.md](OPPSETT.md).
+Versjonen i `site/` krever ingen Claude-konto for sjåførene. Lagring skjer i Firebase, og alle sjåfører logger inn med en felles lagkode. Lappene leses i telefonen med Tesseract. Det koster ingenting, og ingen bilder sendes ut av telefonen. Uten oppsett kjører siden i demomodus. Se [OPPSETT.md](OPPSETT.md).
 
 ## claude.ai-versjonen
 

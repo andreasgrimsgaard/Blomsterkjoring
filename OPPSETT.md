@@ -1,6 +1,6 @@
 # Oppsett av egen nettside
 
-Appen i `site/` publiseres automatisk til GitHub Pages hver gang `main` endres. Uten noe oppsett kjører den i **demomodus**: turene lagres bare på telefonen, og lappene leses i telefonen. Stegene under gir felles lagring, lesing med Claude og eget domene.
+Appen i `site/` publiseres automatisk til GitHub Pages hver gang `main` endres. Lappene leses i telefonen. Uten Firebase kjører appen i **demomodus**, og da lagres turene bare på telefonen. Stegene under gir felles lagring og eget domene.
 
 ## 1. Slå på GitHub Pages (2 min)
 
@@ -17,7 +17,7 @@ Eksempel: `blomster.uraedd.no`.
 1. Hos den som styrer DNS for domenet: lag en **CNAME**-post fra `blomster` til `andreasgrimsgaard.github.io`.
 2. I **Settings → Pages → Custom domain** skriver du `blomster.uraedd.no` og trykker **Save**.
 3. Når sjekken er grønn, krysser du av for **Enforce HTTPS**.
-4. Sett domenet inn i `worker/wrangler.toml` under `TILLATT_OPPRINNELSE` (se steg 4).
+4. Legg domenet til i Firebase under **Authentication → Settings → Authorized domains** (se steg 3).
 
 ## 3. Felles lagring med Firebase (10 min, gratis)
 
@@ -31,25 +31,6 @@ Eksempel: `blomster.uraedd.no`.
 
 Første gang du åpner appen, skriver du inn en lagkode du finner på selv og trykker **Opprett nytt lag**. Gi den samme koden til sjåførene. Velg en kode som ikke er lett å gjette, gjerne tre ord, for den beskytter navn og adresser.
 
-## 4. Claude leser lappene (10 min)
-
-1. Lag en API-nøkkel på <https://platform.claude.com> under **API Keys**, og legg inn betaling. Hvert bilde koster omtrent 10–20 øre.
-2. Lag en gratis konto på <https://dash.cloudflare.com>.
-3. På PC-en, i mappen `worker/`:
-
-   ```bash
-   npm install
-   npx wrangler login
-   npx wrangler secret put ANTHROPIC_API_KEY   # lim inn API-nøkkelen
-   npx wrangler secret put LAGKODE             # samme lagkode som i appen
-   npx wrangler deploy
-   ```
-
-4. Wrangler skriver ut en adresse som `https://blomsterkjoring-lapp-leser.<navn>.workers.dev`. Sett den inn i `site/config.js` som `leser: "..."`.
-5. Kontroller at `TILLATT_OPPRINNELSE` i `worker/wrangler.toml` inneholder domenet appen ligger på, og kjør `npx wrangler deploy` på nytt hvis du endret den.
-
-Tjenesten godtar bare bilder fra domenet ditt, og bare når lagkoden stemmer. Hvis den ikke svarer, leser appen lappen i telefonen i stedet.
-
 ## Bytte lagkode
 
-Endre `LAGKODE` med `npx wrangler secret put LAGKODE`. Be sjåførene trykke **Bytt lagkode** nederst på forsiden. En ny kode gir et nytt, tomt lag.
+Be sjåførene trykke **Bytt lagkode** nederst på forsiden og skrive inn den nye koden. En ny kode gir et nytt, tomt lag.
