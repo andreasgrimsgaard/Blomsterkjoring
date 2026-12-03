@@ -99,7 +99,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS={get(k,d){try{const v=localStorage.getItem('bk_'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('bk_'+k,JSON.stringify(v))}catch{}}};
-const S={db:null,me:null,sample:null,turer:[],blomster:[],lager:null,view:LS.get('view',{v:'home'}),tab:'lapper',queue:[],edit:null,confirm:null,loaded:false,slow:false,err:'',adr:null,adrState:'laster',legSize:LS.get('leg',9)};
+const S={koder:[],sjaforer:[],role:null,gateMode:'sjafor',db:null,me:null,sample:null,turer:[],blomster:[],lager:null,view:LS.get('view',{v:'home'}),tab:'lapper',queue:[],edit:null,confirm:null,loaded:false,slow:false,err:'',adr:null,adrState:'laster',legSize:LS.get('leg',9)};
 
 /* ---------- adresseregister (Kartverket) ---------- */
 const norm=s=>String(s||'').toLowerCase().replace(/\s+/g,' ').trim()
@@ -178,25 +178,49 @@ function localDb(){
     onSnapshot(cb){const depth=p.split('/').length+1;const f=()=>{const docs=Object.keys(data).filter(k=>k.startsWith(p+'/')&&k.split('/').length===depth).map(k=>({id:k.split('/').pop(),exists:true,data:()=>data[k]}));cb({docs,size:docs.length,metadata:{fromCache:false}})};subs.add(f);setTimeout(f,0);return()=>subs.delete(f)}});
   return{collection:coll,doc:docr}}
 async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,32)}
-async function firebaseDb(kode){
-  if(!firebase.apps.length)firebase.initializeApp(CFG.firebase);
-  await firebase.auth().signInAnonymously();
-  const key=await sha('blomsterkjoring:'+kode.trim().toLowerCase());
-  const root=firebase.firestore().collection('lag').doc(key);
-  return{root,collection:p=>root.collection(p),doc:p=>{const[c,d]=p.split('/');return root.collection(c).doc(d)}}}
+/* Firebase: alle data ligger under data/hoved. Sjåfører logger inn anonymt med en kode
+   som admin har laget (koder/{KODE}). Admin logger inn med e-post og passord og må ha et
+   dokument admins/{uid}. Se firestore.rules. */
+function firebaseDb(){
+  const fs=firebase.firestore(),root=fs.collection('data').doc('hoved');
+  return{root,collection:p=>root.collection(p),doc:p=>{const[c,d]=p.split('/');return root.collection(c).doc(d)},
+    top:p=>fs.collection(p),topDoc:p=>fs.doc(p)}}
+const normKode=k=>String(k||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const visKode=k=>k.length===8?k.slice(0,4)+'-'+k.slice(4):k;
+function nyKode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=crypto.getRandomValues(new Uint8Array(8));return[...r].map(x=>A[x%A.length]).join('')}
 async function init(){
   loadAdr();
-  if(!CFG.firebase){S.demo=true;start(localDb());return}
-  const kode=LS.get('kode','');
-  if(!kode){S.gate=true;S.loaded=true;render();return}
-  await connect(kode,false)}
-async function connect(kode,create){
-  S.gateErr='';S.gateBusy=true;S.gate=true;S.loaded=true;render();
-  try{S.key=await sha('blomsterkjoring:'+kode.trim().toLowerCase());
-    const db=await firebaseDb(kode);const g=await db.root.get();
-    if(!g.exists){if(!create){S.gateNew=kode;S.gateBusy=false;render();return}await db.root.set({opprettet:new Date().toISOString()})}
-    LS.set('kode',kode);S.gate=false;S.gateNew='';S.gateBusy=false;S.loaded=false;start(db)}
-  catch(e){S.gateBusy=false;S.gateErr='Fikk ikke kontakt med databasen: '+(e?.message||e);render()}}
+  if(!CFG.firebase){S.demo=true;S.role='admin';const db=localDb();db.top=p=>db.collection('top/'+p);db.topDoc=p=>db.doc('top/'+p);start(db);return}
+  if(!firebase.apps.length)firebase.initializeApp(CFG.firebase);
+  firebase.auth().onAuthStateChanged(async u=>{
+    if(S.db)return;
+    try{
+      const db=firebaseDb();
+      if(u&&!u.isAnonymous){const a=await db.topDoc('admins/'+u.uid).get();
+        if(a.exists){S.role='admin';S.gate=false;start(db);return}
+        S.gateErr='Denne brukeren er ikke admin.';await firebase.auth().signOut();}
+      else if(u){const s=await db.topDoc('sjaforer/'+u.uid).get();
+        if(s.exists){const k=await db.topDoc('koder/'+s.data().kode).get();
+          if(k.exists&&k.data().aktiv!==false){S.role='sjafor';S.gate=false;start(db);return}
+          S.gateErr='Koden din er ikke lenger aktiv. Spør admin om en ny.'}}
+    }catch(e){S.gateErr='Fikk ikke kontakt med databasen: '+(e?.message||e)}
+    S.gate=true;S.gateBusy=false;S.loaded=true;render()})}
+async function driverLogin(kode){
+  const k=normKode(kode);if(!k)return;S.gateErr='';S.gateBusy=true;render();
+  try{const auth=firebase.auth();if(!auth.currentUser)await auth.signInAnonymously();
+    const db=firebaseDb();const d=await db.topDoc('koder/'+k).get();
+    if(!d.exists||d.data().aktiv===false){S.gateErr='Ukjent eller deaktivert kode. Sjekk at den er skrevet riktig.';S.gateBusy=false;render();return}
+    await db.topDoc('sjaforer/'+auth.currentUser.uid).set({kode:k,tid:new Date().toISOString()});
+    S.role='sjafor';S.gate=false;S.gateBusy=false;S.loaded=false;start(db)}
+  catch(e){S.gateBusy=false;S.gateErr='Innlogging feilet: '+(e?.message||e);render()}}
+async function adminLogin(epost,passord){
+  S.gateErr='';S.gateBusy=true;render();
+  try{const auth=firebase.auth();const c=await auth.signInWithEmailAndPassword(epost,passord);
+    const a=await firebaseDb().topDoc('admins/'+c.user.uid).get();
+    if(!a.exists){await auth.signOut();throw new Error('brukeren er ikke registrert som admin')}
+    S.role='admin';S.gate=false;S.gateBusy=false;S.loaded=false;start(firebaseDb());go({v:'admin'})}
+  catch(e){S.gateBusy=false;S.gateErr=e?.code==='auth/invalid-credential'||e?.code==='auth/wrong-password'||e?.code==='auth/user-not-found'?'Feil e-post eller passord.':'Innlogging feilet: '+(e?.message||e);render()}}
+async function loggUt(){try{await firebase.auth().signOut()}catch{}LS.set('view',{v:'home'});location.reload()}
 function start(db){
   S.db=db;
   const t0=setTimeout(()=>{S.slow=true;render()},10000);
@@ -204,6 +228,10 @@ function start(db){
   db.collection('turer').onSnapshot(s=>{S.turer=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache){clearTimeout(t0);S.slow=false}S.loaded=true;render()},fail);
   db.collection('blomster').onSnapshot(s=>{S.blomster=s.docs.map(d=>({id:d.id,...d.data()}));render()},fail);
   db.doc('innstillinger/lager').onSnapshot(s=>{S.lager=s.exists?s.data():null;render()},()=>{});
+  if(S.role==='admin'){
+    db.top('koder').onSnapshot(s=>{S.koder=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
+    db.top('sjaforer').onSnapshot(s=>{S.sjaforer=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
+  }
 }
 
 /* ---------- lese lapper i telefonen (Tesseract) ---------- */
@@ -259,14 +287,15 @@ function homeView(){
   const rows=S.turer.slice().sort((a,b)=>String(b.opprettet).localeCompare(String(a.opprettet))).map(t=>{const l=stopsOf(t.id),d=l.filter(s=>s.status==='levert').length;
     return `<button class="tour panel" data-open="${esc(t.id)}"><div class="row"><div class="grow"><h3>${esc(t.sjafor||'Uten navn')}</h3><div class="note">${esc(t.omrade||'')}${t.omrade?' · ':''}${l.length} blomster${t.eier&&t.eier===S.me?' · din tur':''}</div></div><div class="score" style="font-size:30px">${d}<span class="mut" style="font-size:18px">/${l.length}</span></div></div><div class="bar" style="margin-top:8px"><b style="width:${l.length?d/l.length*100:0}%"></b></div></button>`}).join('');
   const all=S.blomster.length,done=S.blomster.filter(b=>b.status==='levert').length;
-  return `<h2>Ny tur</h2>
+  return `${S.role==='admin'?`<button class="btn tour panel" data-go="admin" style="margin-top:16px"><div class="row"><div class="grow"><h3>Admin og lageroversikt</h3><div class="note">Telleverk, sjåførkoder og status for alle sjåførene</div></div><span class="big" style="font-size:28px">${S.blomster.filter(b=>b.status==='levert').length}<span class="mut" style="font-size:18px">/${S.blomster.length}</span></span></div></button>`:''}
+  <h2>Ny tur</h2>
   <form class="panel" id="nyTur"><div class="grid2"><div><label for="sjafor">Sjåfør</label><input id="sjafor" required value="${esc(mine)}" placeholder="Navnet ditt" autocomplete="name"></div><div><label for="omrade">Område (valgfritt)</label><input id="omrade" placeholder="f.eks. 3940–3944"></div></div><div class="row" style="margin-top:12px"><button class="pri">Start ny tur</button><span class="note">Deretter tar du bilde av lappene.</span></div></form>
   <h2>Turer</h2>${rows||'<p class="mut">Ingen turer ennå. Start den første over.</p>'}
-  ${all?`<p class="note">Totalt ${done} av ${all} blomster levert. <button class="small ghost" data-go="oversikt">Se oversikt per postnummer</button></p>`:''}
+  ${all?`<p class="note">Totalt ${done} av ${all} blomster levert. </p>`:''}
   <details class="panel"><summary><b>Startsted (lageret)</b> ${S.lager?.adresse?'· '+esc(S.lager.adresse):'· ikke satt'}</summary>
   <form id="lagerF"><label for="lagerAdr">Adresse til lageret, brukes som start på alle ruter</label><div class="row"><input id="lagerAdr" class="grow" style="width:auto" value="${esc(S.lager?.adresse||'')}" placeholder="Gate 1, 3900 Porsgrunn"><button>Lagre</button></div><p class="note" id="lagerMsg"></p></form></details>
   ${S.demo?`<p class="note"><b>Demomodus:</b> turene lagres bare på denne telefonen til felles lagring er satt opp.</p>`:''}
-  ${LS.get('kode','')?`<p class="note"><button class="small ghost" data-act="byttkode">Bytt lagkode</button></p>`:''}
+  ${!S.demo?`<p class="note"><button class="small ghost" data-act="loggut">Logg ut</button></p>`:''}
   <p class="note">Adresseregister: ${S.adrState==='ok'?'Porsgrunn, Skien og Bamble lastet':S.adrState==='laster'?'laster …':'ikke tilgjengelig, ruten sorteres på postnummer og gate'}.</p>`}
 function editForm(s){return `<form class="panel" id="editF" data-id="${esc(s?.id||'')}"><h3>${s?'Rett lapp':'Legg til lapp for hånd'}</h3>
   <label for="e_navn">Navn</label><input id="e_navn" value="${esc(s?.navn)}">
@@ -278,7 +307,7 @@ function editForm(s){return `<form class="panel" id="editF" data-id="${esc(s?.id
 function tagHtml(s,i,mode){const geo=s.lat==null?`<span class="chip a">fant ikke adressen</span>`:s.geo==='postnr'?`<span class="chip a">sjekk postnr</span>`:s.geo!=='eksakt'?`<span class="chip a">omtrentlig plass</span>`:'';
   return `<div class="tag ${esc(s.status)}"><div class="row"><div class="grow"><div class="nm">${mode==='kjor'?`<span class="num">${i+1}</span>`:''}${esc(s.navn||'(uten navn)')}</div><div class="ad">${esc(s.adresse)}, ${esc(s.postnr)} ${esc(s.poststed)}</div>
   <div class="meta">${s.telefon?`Tlf ${esc(s.telefon)} `:''}${s.merknad?esc(s.merknad)+' ':''}${geo} ${s.status!=='venter'?`<span class="chip ${s.status==='levert'?'g':'a'}">${stLabel[s.status]} ${s.tid?new Date(s.tid).toLocaleTimeString('nb-NO',{hour:'2-digit',minute:'2-digit'}):''}</span>`:''}</div></div>
-  ${mode==='kjor'?(s.status==='venter'?`<button class="small ok" data-st="levert" data-id="${esc(s.id)}">Levert</button>`:`<button class="small ghost" data-st="venter" data-id="${esc(s.id)}">Angre</button>`):`<button class="small ghost" data-act="edit" data-id="${esc(s.id)}">Rett</button>`}</div></div>`}
+  ${mode==='kjor'?(s.status==='venter'?`<button class="small ok" data-st="levert" data-id="${esc(s.id)}">Levert</button>`:`<button class="small ghost" data-st="venter" data-id="${esc(s.id)}">Angre</button>`):mode==='liste'?'':`<button class="small ghost" data-act="edit" data-id="${esc(s.id)}">Rett</button>`}</div></div>`}
 function lapperView(t,list){
   const missing=list.filter(s=>s.lat==null).length;
   return `<div class="drop"><p style="margin:0 0 10px"><b>Ta bilde av lappene.</b> Telefonen leser navn og adresse, og du kan rette det som blir feil.</p>
@@ -307,30 +336,85 @@ function turView(){
    ${S.confirm==='tur'?`<button class="small warn" data-act="deltur">Slett turen og ${list.length} lapper</button><button class="small ghost" data-act="cancel">Nei</button>`:`<button class="small ghost" data-act="asktur">Slett tur</button>`}</div>
   <div class="tabs"><button class="${S.tab==='lapper'?'on':''}" data-tab="lapper">1. Lapper</button><button class="${S.tab==='kjor'?'on':''}" data-tab="kjor">2. Kjør</button></div>
   ${S.tab==='lapper'?lapperView(t,list):kjorView(t,list)}`}
+const siden=iso=>{if(!iso)return'';const m=Math.round((Date.now()-new Date(iso))/60000);return m<1?'nå nettopp':m<60?`${m} min siden`:`${Math.floor(m/60)} t ${m%60} min siden`};
+const klokke=iso=>iso?new Date(iso).toLocaleTimeString('nb-NO',{hour:'2-digit',minute:'2-digit'}):'';
 function oversiktView(){
-  const g={};for(const b of S.blomster){const k=b.postnr||'?';(g[k]??={n:0,d:0,i:0,p:b.poststed}).n++;if(b.status==='levert')g[k].d++;if(b.status==='ikkehjemme')g[k].i++}
-  const ih=S.blomster.filter(b=>b.status==='ikkehjemme');
-  return `<h2>Oversikt per postnummer</h2><div class="scroll"><table><thead><tr><th>Postnr</th><th>Sted</th><th class="n">Totalt</th><th class="n">Levert</th><th class="n">Ikke hjemme</th></tr></thead><tbody>
-  ${Object.entries(g).sort().map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v.p)}</td><td class="n">${v.n}</td><td class="n">${v.d}</td><td class="n">${v.i}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">Ingen blomster registrert ennå.</td></tr>'}</tbody></table></div>
-  ${ih.length?`<h2>Ikke hjemme (${ih.length})</h2>${ih.map(s=>`${tagHtml(s,0,'liste')}<div class="note" style="margin:-4px 0 8px 40px">Tur: ${esc(S.turer.find(t=>t.id===s.tur)?.sjafor||'')}</div>`).join('')}`:''}`}
+  const all=S.blomster,lev=all.filter(b=>b.status==='levert').length,ih=all.filter(b=>b.status==='ikkehjemme');
+  const turer=S.turer.map(t=>{const l=ordered(t.id),d=l.filter(s=>s.status==='levert').length,i=l.filter(s=>s.status==='ikkehjemme').length,left=l.filter(s=>s.status==='venter');
+    const sist=l.filter(s=>s.tid).sort((a,b)=>String(b.tid).localeCompare(String(a.tid)))[0];
+    const st=!l.length?'Ingen lapper':!t.rutet?'Leser inn lapper':!left.length?'Ferdig':d+i===0?'Klar til å kjøre':'Kjører';
+    return{t,l,d,i,left,sist,st}}).sort((a,b)=>(a.st==='Ferdig')-(b.st==='Ferdig')||String(b.t.opprettet).localeCompare(String(a.t.opprettet)));
+  const kort=turer.map(({t,l,d,i,left,sist,st})=>`<div class="panel"><div class="row"><div class="grow"><h3>${esc(t.sjafor||'Uten navn')}${t.omrade?` <span class="mut" style="font-size:16px">${esc(t.omrade)}</span>`:''}</h3>
+    <div class="note"><span class="chip ${st==='Ferdig'?'g':st==='Kjører'?'':'a'}">${st}</span>${sist?` Sist registrert ${klokke(sist.tid)} (${siden(sist.tid)})`:''}</div></div>
+    <div class="score" style="font-size:30px">${d}<span class="mut" style="font-size:18px">/${l.length}</span></div></div>
+    <div class="bar" style="margin-top:8px"><b style="width:${l.length?d/l.length*100:0}%"></b></div>
+    ${strip(l,t.rutet?left[0]?.id:null)}
+    <div class="note">${left.length?`${left.length} igjen${t.rutet&&left[0]?`. Neste: ${esc(left[0].navn)}, ${esc(left[0].adresse)}`:''}`:''}${i?` · <b style="color:var(--amber)">${i} ikke hjemme</b>`:''}</div>
+    <button class="small ghost" data-open="${esc(t.id)}" style="margin-top:6px">Åpne turen</button></div>`).join('');
+  const g={};for(const b of all){const k=b.postnr||'?';(g[k]??={n:0,d:0,i:0,p:b.poststed}).n++;if(b.status==='levert')g[k].d++;if(b.status==='ikkehjemme')g[k].i++}
+  return `<h2>Lageroversikt</h2><p class="note">Oppdateres av seg selv når sjåførene registrerer leveringer.</p>
+  <div class="panel"><div class="row" style="gap:24px"><div><div class="score">${lev}<span class="mut" style="font-size:22px"> / ${all.length}</span></div><div class="note">levert</div></div>
+   <div><div class="score" style="color:var(--amber)">${ih.length}</div><div class="note">ikke hjemme</div></div>
+   <div><div class="score">${turer.filter(x=>x.st==='Kjører'||x.st==='Klar til å kjøre').length}</div><div class="note">biler ute</div></div>
+   <div><div class="score">${all.length-lev-ih.length}</div><div class="note">ikke levert ennå</div></div></div>
+   <div class="bar" style="margin-top:12px"><b style="width:${all.length?lev/all.length*100:0}%"></b></div></div>
+  <h2>Sjåfører (${turer.length})</h2>${kort||'<p class="mut">Ingen turer ennå.</p>'}
+  ${ih.length?`<h2>Ikke hjemme (${ih.length})</h2><p class="note">Disse må kjøres ut på nytt eller ringes.</p>${ih.map(s=>`${tagHtml(s,0,'liste')}<div class="note" style="margin:-4px 0 8px 40px">Sjåfør: ${esc(S.turer.find(t=>t.id===s.tur)?.sjafor||'')} · ${klokke(s.tid)}</div>`).join('')}`:''}
+  <h2>Per postnummer</h2><div class="scroll"><table><thead><tr><th>Postnr</th><th>Sted</th><th class="n">Totalt</th><th class="n">Levert</th><th class="n">Ikke hjemme</th></tr></thead><tbody>
+  ${Object.entries(g).sort().map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v.p)}</td><td class="n">${v.n}</td><td class="n">${v.d}</td><td class="n">${v.i}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">Ingen blomster registrert ennå.</td></tr>'}</tbody></table></div>`}
 function gateView(){
-  return `<h2>Logg inn med lagkoden</h2><form class="panel" id="kodeF"><label for="kode">Lagkode</label><input id="kode" autocomplete="off" autocapitalize="off" value="${esc(S.gateNew||'')}" placeholder="Koden du har fått fra lagleder" required>
+  if(S.gateMode==='admin')return `<h2>Admin</h2><form class="panel" id="adminF"><label for="epost">E-post</label><input id="epost" type="email" autocomplete="username" required>
+  <label for="passord">Passord</label><input id="passord" type="password" autocomplete="current-password" required>
+  <div class="row" style="margin-top:12px"><button class="pri" ${S.gateBusy?'disabled':''}>${S.gateBusy?'Logger inn …':'Logg inn'}</button><button type="button" class="ghost" data-act="gatemode" data-m="sjafor">Jeg er sjåfør</button></div>
+  ${S.gateErr?`<p class="err">${esc(S.gateErr)}</p>`:''}</form>`;
+  return `<h2>Logg inn som sjåfør</h2><form class="panel" id="kodeF"><label for="kode">Sjåførkode</label><input id="kode" autocomplete="off" autocapitalize="characters" placeholder="F.eks. K7RM-2XQP" required style="font-size:20px;letter-spacing:.08em">
   <div class="row" style="margin-top:12px"><button class="pri" ${S.gateBusy?'disabled':''}>${S.gateBusy?'Kobler til …':'Fortsett'}</button></div>
   ${S.gateErr?`<p class="err">${esc(S.gateErr)}</p>`:''}
-  ${S.gateNew?`<p>Det finnes ingen turer på denne koden ennå. Sjekk at den er skrevet riktig. Er du lagleder og vil starte et nytt lag med denne koden?</p><button type="button" data-act="nylag">Opprett nytt lag</button>`:''}
-  <p class="note">Koden holder navn og adresser skjult for andre. Den huskes på denne telefonen.</p></form>`}
+  <p class="note">Koden får du av den som har ansvaret for lageret. Den huskes på denne telefonen.</p></form>
+  <p class="note"><button class="small ghost" data-act="gatemode" data-m="admin">Logg inn som admin</button></p>`}
+function telleverk(){
+  const all=S.blomster,lev=all.filter(b=>b.status==='levert').length,ih=all.filter(b=>b.status==='ikkehjemme').length,ven=all.length-lev-ih;
+  return `<h2>Telleverk</h2><div class="panel">
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;text-align:center">
+   <div><div class="score" style="font-size:clamp(36px,10vw,56px)">${all.length}</div><div class="note">Totalt</div></div>
+   <div><div class="score" style="font-size:clamp(36px,10vw,56px);color:var(--green)">${lev}</div><div class="note">Levert</div></div>
+   <div><div class="score" style="font-size:clamp(36px,10vw,56px);color:var(--red)">${all.length-lev}</div><div class="note">Ikke levert</div></div></div>
+  <div class="bar" style="margin:14px 0 8px"><b style="width:${all.length?lev/all.length*100:0}%"></b></div>
+  <p class="note" style="margin:0">Ikke levert består av ${ih} ikke hjemme og ${ven} som ikke er kjørt ennå.</p>
+  <div class="row" style="margin-top:12px"><button data-act="csv" ${all.length?'':'disabled'}>Last ned fakturagrunnlag (Excel/CSV)</button></div></div>`}
+function koderView(){
+  const bruk=k=>S.sjaforer.filter(x=>x.kode===k).length;
+  const rows=S.koder.slice().sort((a,b)=>String(b.opprettet).localeCompare(String(a.opprettet))).map(k=>`<div class="panel" style="padding:12px 14px"><div class="row">
+   <div class="grow"><div class="big" style="font-size:26px;letter-spacing:.06em${k.aktiv===false?';text-decoration:line-through;opacity:.5':''}">${esc(visKode(k.id))}</div>
+   <div class="note">${esc(k.navn||'Uten navn')} · brukt av ${bruk(k.id)} telefon${bruk(k.id)===1?'':'er'}${k.aktiv===false?' · <b>deaktivert</b>':''}</div></div>
+   <button class="small ghost" data-act="kodeaktiv" data-id="${esc(k.id)}">${k.aktiv===false?'Aktiver':'Deaktiver'}</button>
+   ${S.confirm==='k'+k.id?`<button class="small warn" data-act="slettkode" data-id="${esc(k.id)}">Ja, slett</button>`:`<button class="small ghost" data-act="askslettkode" data-id="${esc(k.id)}">Slett</button>`}</div></div>`).join('');
+  return `<h2>Sjåførkoder</h2><form class="panel" id="nyKodeF"><label for="kodenavn">Hvem eller hvilken bil koden er til</label><div class="row"><input id="kodenavn" class="grow" style="width:auto" placeholder="F.eks. Bil 1 eller Kari Nordmann"><button class="pri">Lag ny kode</button></div>
+  <p class="note" style="margin-bottom:0">Gi koden til sjåføren. En deaktivert kode stenger ute alle telefoner som har brukt den.</p></form>${rows||'<p class="mut">Ingen koder ennå.</p>'}`}
+function adminView(){
+  if(S.role!=='admin')return `<p class="err" style="margin-top:16px">Bare admin har tilgang til denne siden.</p>`;
+  return telleverk()+koderView()+oversiktView()+(S.demo?'':`<p class="note" style="margin-top:24px"><button class="small ghost" data-act="loggut">Logg ut</button></p>`)}
+function lastNedCsv(){
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const st={levert:'Levert',ikkehjemme:'Ikke hjemme',venter:'Ikke kjørt'};
+  const rows=[['Sjåfør','Mottaker','Adresse','Postnr','Poststed','Status','Tidspunkt'].map(q).join(';')];
+  for(const b of S.blomster.slice().sort(byAdr))rows.push([S.turer.find(t=>t.id===b.tur)?.sjafor,b.navn,b.adresse,b.postnr,b.poststed,st[b.status]||b.status,b.tid?new Date(b.tid).toLocaleString('nb-NO'):''].map(q).join(';'));
+  const lev=S.blomster.filter(b=>b.status==='levert').length;
+  rows.push('',[q('Totalt'),S.blomster.length].join(';'),[q('Levert'),lev].join(';'),[q('Ikke levert'),S.blomster.length-lev].join(';'));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}));
+  a.download=`fakturagrunnlag-blomsterkjoring-${new Date().toISOString().slice(0,10)}.csv`;document.body.appendChild(a);a.click();a.remove()}
 function render(){
   const a=document.activeElement;if(a&&$('#app').contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.type!=='file'){S.pending=true;return}
   S.pending=false;
   $('#home').classList.toggle('hide',S.view.v==='home');
-  const t=tur();$('#ttl').textContent=S.view.v==='tur'&&t?'Tur: '+(t.sjafor||''):'Blomsterkjøring';
+  const t=tur();$('#ttl').textContent=S.view.v==='tur'&&t?'Tur: '+(t.sjafor||''):S.view.v==='admin'?'Admin':'Blomsterkjøring';
   let h='';if(S.err)h+=`<p class="err" style="margin-top:16px">${esc(S.err)}</p>`;
   if(S.slow)h+=`<p class="note">Får ikke kontakt med databasen ennå. Det som vises kan være gammelt.</p>`;
   if(S.gate){$('#app').innerHTML=h+gateView();return}
   if(!S.db&&S.loaded){$('#app').innerHTML=h;return}
   if(!S.loaded){$('#app').innerHTML=h+'<p class="mut" style="margin-top:20px">Henter turer …</p>';return}
-  h+=S.view.v==='tur'?turView():S.view.v==='oversikt'?oversiktView():homeView();
+  h+=S.view.v==='tur'?turView():S.view.v==='admin'||S.view.v==='oversikt'?adminView():homeView();
   $('#app').innerHTML=h}
+setInterval(()=>{if(S.view.v==='admin')render()},60000);
 document.addEventListener('focusout',()=>setTimeout(()=>{if(S.pending)render()},0));
 
 /* ---------- hendelser ---------- */
@@ -343,8 +427,12 @@ document.addEventListener('click',async e=>{
   if(b.dataset.st){const s=S.blomster.find(x=>x.id===b.dataset.id);if(!s)return;b.disabled=true;
     await guard(S.db.doc('blomster/'+s.id).update({status:b.dataset.st,tid:b.dataset.st==='venter'?'':new Date().toISOString()}));return}
   const act=b.dataset.act,t=tur();
-  if(act==='nylag'){connect(S.gateNew,true);return}
-  if(act==='byttkode'){LS.set('kode','');location.reload();return}
+  if(act==='gatemode'){S.gateMode=b.dataset.m;S.gateErr='';render();return}
+  if(act==='loggut'){loggUt();return}
+  if(act==='csv'){lastNedCsv();return}
+  if(act==='kodeaktiv'){const k=S.koder.find(x=>x.id===b.dataset.id);if(k)await guard(S.db.topDoc('koder/'+k.id).update({aktiv:k.aktiv===false}));return}
+  if(act==='askslettkode'){S.confirm='k'+b.dataset.id;render();return}
+  if(act==='slettkode'){S.confirm=null;await guard(S.db.topDoc('koder/'+b.dataset.id).delete());render();return}
   if(act==='new'){S.edit='ny';render();$('#e_navn')?.focus()}
   if(act==='edit'){S.edit=b.dataset.id;S.confirm=null;render()}
   if(act==='cancel'){S.edit=null;S.confirm=null;render()}
@@ -361,7 +449,9 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('change',e=>{if(e.target.id==='cam'||e.target.id==='pick'){const f=[...e.target.files];e.target.value='';if(f.length)readPhotos(f)}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
-  if(f.id==='kodeF'){const k=$('#kode').value.trim();a_blur();if(k)connect(k,false);return}
+  if(f.id==='kodeF'){const k=$('#kode').value;a_blur();driverLogin(k);return}
+  if(f.id==='adminF'){const ep=$('#epost').value.trim(),pw=$('#passord').value;a_blur();adminLogin(ep,pw);return}
+  if(f.id==='nyKodeF'){const navn=$('#kodenavn').value.trim();a_blur();const k=nyKode();await guard(S.db.topDoc('koder/'+k).set({navn,aktiv:true,opprettet:new Date().toISOString()}));render();return}
   if(f.id==='nyTur'){const sj=$('#sjafor').value.trim();if(!sj)return;LS.set('navn',sj);
     const ref=S.db.collection('turer').doc();await guard(ref.set({sjafor:sj,omrade:$('#omrade').value.trim(),eier:'',rutet:false,opprettet:new Date().toISOString()}));
     a_blur();go({v:'tur',id:ref.id});S.tab='lapper';render()}

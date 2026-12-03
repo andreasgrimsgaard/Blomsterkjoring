@@ -26,7 +26,7 @@ Sjåføren tar bilde av merkelappene på blomstene. Appen leser navn og adresse,
 
 ## Egen nettside
 
-Versjonen i `site/` krever ingen Claude-konto for sjåførene. Lagring skjer i Firebase, og alle sjåfører logger inn med en felles lagkode. Lappene leses i telefonen med Tesseract. Det koster ingenting, og ingen bilder sendes ut av telefonen. Uten oppsett kjører siden i demomodus. Se [OPPSETT.md](OPPSETT.md).
+Versjonen i `site/` krever ingen Claude-konto for sjåførene. Lagring skjer i Firebase. Admin logger inn med e-post og passord og lager sjåførkoder, og sjåførene logger inn med koden sin. Admin har også et telleverk og kan laste ned fakturagrunnlag. Lappene leses i telefonen med Tesseract. Det koster ingenting, og ingen bilder sendes ut av telefonen. Uten oppsett kjører siden i demomodus. Se [OPPSETT.md](OPPSETT.md).
 
 ## claude.ai-versjonen
 
