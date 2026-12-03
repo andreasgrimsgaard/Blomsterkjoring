@@ -106,7 +106,7 @@ function geocode(adresse,postnr){
   if(!S.adr)return null;const{gate,nr,bok}=splitAdr(adresse);const k=norm(gate);if(!k)return null;
   const exact=S.adr.get(k)||[];let e=exact.find(x=>x.p==postnr);
   if(!e){const fz=[];for(const[key,v]of S.adr){if(key[0]!==k[0]||key===k)continue;const d=lev(k,key);if(d<=1||(d<=2&&k.length>7))fz.push(...v.map(x=>({...x,d})))}
-    fz.sort((a,b)=>a.d-b.d);e=fz.find(x=>x.p==postnr)||exact[0]||fz[0]}
+    fz.sort((a,b)=>a.d-b.d);const nærPn=a=>a.slice().sort((x,y)=>Math.abs(x.p-postnr)-Math.abs(y.p-postnr))[0];e=fz.find(x=>x.p==postnr)||(postnr?nærPn(exact):exact[0])||fz[0]}
   if(!e)return null;
   let hit=nr&&(e.nums.get(nr+bok)||e.nums.get(nr)),q='eksakt';
   if(hit&&!e.nums.has(nr+bok))q=bok?'nær':'eksakt';
