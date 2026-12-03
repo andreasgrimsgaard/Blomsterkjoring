@@ -1,0 +1,43 @@
+# Blomsterkjøring
+
+Sjåførapp for Urædd Håndballs blomsterkjøring for Bryns Blomster i førjulen.
+
+Sjåføren tar bilde av merkelappene på blomstene. Appen leser navn og adresse, lager den korteste ruten, åpner den i Google Maps og registrerer hver blomst som levert eller ikke hjemme.
+
+## Innhold
+
+| Mappe | Hva |
+|---|---|
+| `app/index.html` | Selve appen, publisert som en claude.ai-artifact |
+| `app/adresser.txt` | Kartverkets adresser med koordinater for Porsgrunn, Skien og Bamble |
+| `testlapper/` | 10 testlapper med ekte adresser i 3929 Porsgrunn (navn og telefon er oppdiktet) |
+| `verktoy/lag-testlapper.js` | Skript som lager testlappene (Playwright) |
+
+## Slik virker appen
+
+1. **Ny tur:** sjåføren skriver inn navnet sitt og eventuelt området.
+2. **Lapper:** sjåføren tar bilde av lappene, gjerne flere i samme bilde. Claude leser av navn, adresse, postnummer, telefon og merknad. Alt kan rettes eller skrives inn for hånd.
+3. **Adresseoppslag:** adressen slås opp i `adresser.txt`. Søket tåler vanlige forkortelser som «gt.» og «vn.», og små skrivefeil.
+4. **Rute:** appen finner nærmeste stopp først og forbedrer rekkefølgen med 2-opt. Ruten starter ved lageret hvis det er satt.
+5. **Kjør:** appen viser neste stopp med knappene «Naviger hit», «Levert» og «Ikke hjemme». Hele ruten kan åpnes i Google Maps i etapper på 9 stopp, eller 3 stopp hvis telefonen ikke klarer 9.
+6. **Oversikt:** appen viser leverte blomster per postnummer og en liste over dem som ikke var hjemme.
+
+## Hva appen er avhengig av
+
+Appen kjører som en artifact i claude.ai og bruker plattformens egne funksjoner:
+
+- `db`: felles lagring. Samlingene er `turer` og `blomster`, og dokumentet `innstillinger/lager` holder adressen til lageret.
+- `sample` med bilder: Claude leser lappene, og det går av kvoten til den som bruker appen.
+- `user`: kobler en tur til den som opprettet den.
+
+Det betyr at hver sjåfør trenger en claude.ai-konto og tilgang til artifacten. Skal frivillige uten Claude-konto kunne bruke appen, må lagringen og bildelesingen byttes ut med noe annet. Det kan være en egen database og en annen OCR-løsning, og appen må da ligge på en vanlig nettside, for eksempel GitHub Pages.
+
+## Format på adresser.txt
+
+Én linje per gate per postnummer:
+
+```
+postnr|gatenavn|husnr:lat*1e5:lon*1e5,husnr:lat*1e5:lon*1e5,...
+```
+
+Kilde: Kartverkets adresse-API (ws.geonorge.no/adresser/v1), hentet desember 2026. Postnumrene er 3711–3747 (Skien), 3910–3950 (Porsgrunn) og 3960–3970 (Bamble). Dataene er åpne under CC BY 4.0 © Kartverket.
