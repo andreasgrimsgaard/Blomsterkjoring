@@ -11,7 +11,7 @@ Sjåføren tar bilde av merkelappene på blomstene. Appen leser navn og adresse,
 | `site/` | Appen som egen nettside (GitHub Pages). Oppsett: se [OPPSETT.md](OPPSETT.md) |
 | `firestore.rules` | Tilgangsregler for Firebase |
 | `app/index.html` | Den første versjonen, som kjører som en claude.ai-artifact |
-| `app/adresser.txt`, `site/adresser.txt` | Kartverkets adresser med koordinater for Porsgrunn, Skien og Bamble |
+| `app/adresser.txt`, `site/adresser.txt` | Kartverkets adresser med koordinater for Porsgrunn, Skien, Bamble, Siljan og Kragerø |
 | `testlapper/` | 10 testlapper med ekte adresser i 3929 Porsgrunn (navn og telefon er oppdiktet) |
 | `verktoy/lag-testlapper.js` | Skript som lager testlappene (Playwright) |
 
@@ -46,4 +46,4 @@ Det betyr at hver sjåfør trenger en claude.ai-konto og tilgang til artifacten.
 postnr|gatenavn|husnr:lat*1e5:lon*1e5,husnr:lat*1e5:lon*1e5,...
 ```
 
-Kilde: Kartverkets adresse-API (ws.geonorge.no/adresser/v1), hentet desember 2026. Postnumrene er 3711–3747 (Skien), 3910–3950 (Porsgrunn) og 3960–3970 (Bamble). Dataene er åpne under CC BY 4.0 © Kartverket.
+Kilde: Kartverkets adresse-API (ws.geonorge.no/adresser/v1), hentet desember 2026. Postnumrene er 3711–3747 (Skien), 3910–3950 (Porsgrunn), 3960–3970 (Bamble), 3748 (Siljan) og 3766–3790 (Kragerø). Dataene er åpne under CC BY 4.0 © Kartverket.

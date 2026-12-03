@@ -296,7 +296,7 @@ function homeView(){
   <form id="lagerF"><label for="lagerAdr">Adresse til lageret, brukes som start på alle ruter</label><div class="row"><input id="lagerAdr" class="grow" style="width:auto" value="${esc(S.lager?.adresse||'')}" placeholder="Gate 1, 3900 Porsgrunn"><button>Lagre</button></div><p class="note" id="lagerMsg"></p></form></details>
   ${S.demo?`<p class="note"><b>Demomodus:</b> turene lagres bare på denne telefonen til felles lagring er satt opp.</p>`:''}
   ${!S.demo?`<p class="note"><button class="small ghost" data-act="loggut">Logg ut</button></p>`:''}
-  <p class="note">Adresseregister: ${S.adrState==='ok'?'Porsgrunn, Skien og Bamble lastet':S.adrState==='laster'?'laster …':'ikke tilgjengelig, ruten sorteres på postnummer og gate'}.</p>`}
+  <p class="note">Adresseregister: ${S.adrState==='ok'?'Porsgrunn, Skien, Bamble, Siljan og Kragerø lastet':S.adrState==='laster'?'laster …':'ikke tilgjengelig, ruten sorteres på postnummer og gate'}.</p>`}
 function editForm(s){return `<form class="panel" id="editF" data-id="${esc(s?.id||'')}"><h3>${s?'Rett lapp':'Legg til lapp for hånd'}</h3>
   <label for="e_navn">Navn</label><input id="e_navn" value="${esc(s?.navn)}">
   <label for="e_adr">Adresse</label><input id="e_adr" value="${esc(s?.adresse)}" placeholder="Storgata 12B">

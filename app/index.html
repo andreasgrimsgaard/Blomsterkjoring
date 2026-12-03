@@ -167,7 +167,7 @@ async function init(){
 }
 
 /* ---------- lese lapper ---------- */
-const PROMPT=`Bildet viser en eller flere merkelapper som henger på blomsterbuketter som skal kjøres ut i Grenland (Porsgrunn, Skien, Bamble). Les av hver lapp du ser.
+const PROMPT=`Bildet viser en eller flere merkelapper som henger på blomsterbuketter som skal kjøres ut i Grenland og omegn (Porsgrunn, Skien, Bamble, Siljan, Kragerø). Les av hver lapp du ser.
 Svar KUN med en JSON-liste, én post per lapp:
 [{"navn":"mottakers navn","adresse":"gatenavn og husnummer med eventuell bokstav","postnr":"4 siffer","poststed":"stedsnavn","telefon":"telefonnummer eller tom","merknad":"annen nyttig info til sjåføren, f.eks. leilighet, etasje, firma, c/o, eller tom"}]
 Regler: Skriv nøyaktig det som står. Ikke finn på noe. Uleselig felt = tom streng. Ingen lapp i bildet = [].`;
@@ -205,7 +205,7 @@ function homeView(){
   ${all?`<p class="note">Totalt ${done} av ${all} blomster levert. <button class="small ghost" data-go="oversikt">Se oversikt per postnummer</button></p>`:''}
   <details class="panel"><summary><b>Startsted (lageret)</b> ${S.lager?.adresse?'· '+esc(S.lager.adresse):'· ikke satt'}</summary>
   <form id="lagerF"><label for="lagerAdr">Adresse til lageret, brukes som start på alle ruter</label><div class="row"><input id="lagerAdr" class="grow" style="width:auto" value="${esc(S.lager?.adresse||'')}" placeholder="Gate 1, 3900 Porsgrunn"><button>Lagre</button></div><p class="note" id="lagerMsg"></p></form></details>
-  <p class="note">Adresseregister: ${S.adrState==='ok'?'Porsgrunn, Skien og Bamble lastet':S.adrState==='laster'?'laster …':'ikke tilgjengelig, ruten sorteres på postnummer og gate'}.</p>`}
+  <p class="note">Adresseregister: ${S.adrState==='ok'?'Porsgrunn, Skien, Bamble, Siljan og Kragerø lastet':S.adrState==='laster'?'laster …':'ikke tilgjengelig, ruten sorteres på postnummer og gate'}.</p>`}
 function editForm(s){return `<form class="panel" id="editF" data-id="${esc(s?.id||'')}"><h3>${s?'Rett lapp':'Legg til lapp for hånd'}</h3>
   <label for="e_navn">Navn</label><input id="e_navn" value="${esc(s?.navn)}">
   <label for="e_adr">Adresse</label><input id="e_adr" value="${esc(s?.adresse)}" placeholder="Storgata 12B">
