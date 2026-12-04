@@ -106,7 +106,7 @@ function geocode(adresse,postnr){
   if(!S.adr)return null;const{gate,nr,bok}=splitAdr(adresse);const k=norm(gate);if(!k)return null;
   const exact=S.adr.get(k)||[];let e=exact.find(x=>x.p==postnr);
   if(!e){const fz=[];for(const[key,v]of S.adr){if(key[0]!==k[0]||key===k)continue;const d=lev(k,key);if(d<=1||(d<=2&&k.length>7))fz.push(...v.map(x=>({...x,d})))}
-    fz.sort((a,b)=>a.d-b.d);e=fz.find(x=>x.p==postnr)||exact[0]||fz[0]}
+    fz.sort((a,b)=>a.d-b.d);const nærPn=a=>a.slice().sort((x,y)=>Math.abs(x.p-postnr)-Math.abs(y.p-postnr))[0];e=fz.find(x=>x.p==postnr)||(postnr?nærPn(exact):exact[0])||fz[0]}
   if(!e)return null;
   let hit=nr&&(e.nums.get(nr+bok)||e.nums.get(nr)),q='eksakt';
   if(hit&&!e.nums.has(nr+bok))q=bok?'nær':'eksakt';
@@ -167,7 +167,7 @@ async function init(){
 }
 
 /* ---------- lese lapper ---------- */
-const PROMPT=`Bildet viser en eller flere merkelapper som henger på blomsterbuketter som skal kjøres ut i Grenland (Porsgrunn, Skien, Bamble). Les av hver lapp du ser.
+const PROMPT=`Bildet viser en eller flere merkelapper som henger på blomsterbuketter som skal kjøres ut i Grenland og omegn (Porsgrunn, Skien, Bamble, Siljan, Kragerø). Les av hver lapp du ser.
 Svar KUN med en JSON-liste, én post per lapp:
 [{"navn":"mottakers navn","adresse":"gatenavn og husnummer med eventuell bokstav","postnr":"4 siffer","poststed":"stedsnavn","telefon":"telefonnummer eller tom","merknad":"annen nyttig info til sjåføren, f.eks. leilighet, etasje, firma, c/o, eller tom"}]
 Regler: Skriv nøyaktig det som står. Ikke finn på noe. Uleselig felt = tom streng. Ingen lapp i bildet = [].`;
@@ -205,7 +205,7 @@ function homeView(){
   ${all?`<p class="note">Totalt ${done} av ${all} blomster levert. <button class="small ghost" data-go="oversikt">Se oversikt per postnummer</button></p>`:''}
   <details class="panel"><summary><b>Startsted (lageret)</b> ${S.lager?.adresse?'· '+esc(S.lager.adresse):'· ikke satt'}</summary>
   <form id="lagerF"><label for="lagerAdr">Adresse til lageret, brukes som start på alle ruter</label><div class="row"><input id="lagerAdr" class="grow" style="width:auto" value="${esc(S.lager?.adresse||'')}" placeholder="Gate 1, 3900 Porsgrunn"><button>Lagre</button></div><p class="note" id="lagerMsg"></p></form></details>
-  <p class="note">Adresseregister: ${S.adrState==='ok'?'Porsgrunn, Skien og Bamble lastet':S.adrState==='laster'?'laster …':'ikke tilgjengelig, ruten sorteres på postnummer og gate'}.</p>`}
+  <p class="note">Adresseregister: ${S.adrState==='ok'?'Porsgrunn, Skien, Bamble, Siljan og Kragerø lastet':S.adrState==='laster'?'laster …':'ikke tilgjengelig, ruten sorteres på postnummer og gate'}.</p>`}
 function editForm(s){return `<form class="panel" id="editF" data-id="${esc(s?.id||'')}"><h3>${s?'Rett lapp':'Legg til lapp for hånd'}</h3>
   <label for="e_navn">Navn</label><input id="e_navn" value="${esc(s?.navn)}">
   <label for="e_adr">Adresse</label><input id="e_adr" value="${esc(s?.adresse)}" placeholder="Storgata 12B">
