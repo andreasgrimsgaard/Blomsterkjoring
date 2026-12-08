@@ -110,7 +110,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS={get(k,d){try{const v=localStorage.getItem('bk_'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('bk_'+k,JSON.stringify(v))}catch{}}};
-const S={koder:[],sjaforer:[],admins:[],smsMal:null,smsKo:null,adminMsg:'',role:null,gateMode:'sjafor',db:null,me:null,sample:null,turer:[],blomster:[],lager:null,view:LS.get('view',{v:'home'}),tab:'lapper',queue:[],edit:null,confirm:null,loaded:false,slow:false,err:'',adr:null,adrState:'laster',legSize:LS.get('leg',9)};
+const RETUR=(()=>{const r=LS.get('retur',null);return r&&Date.now()-r.t<3600e3?r:null})();
+const S={koder:[],sjaforer:[],admins:[],smsMal:null,smsKo:null,adminMsg:'',role:null,gateMode:'sjafor',db:null,me:null,sample:null,turer:[],blomster:[],lager:null,view:LS.get('view',{v:'home'}),tab:RETUR?'kjor':'lapper',retur:RETUR,queue:[],edit:null,confirm:null,loaded:false,slow:false,err:'',adr:null,adrState:'laster',legSize:LS.get('leg',9)};
 
 /* ---------- adresseregister (Kartverket) ---------- */
 const norm=s=>String(s||'').toLowerCase().replace(/\s+/g,' ').trim()
@@ -445,7 +446,7 @@ function kjorView(t,list){
   if(!t.rutet)return `<div class="panel"><p style="margin-top:0">Ruten er ikke laget${list.length?' etter siste endring':''}.</p><button class="pri" data-act="route" ${list.length?'':'disabled'}>Lag rute nå</button></div>`;
   const left=list.filter(s=>s.status==='venter'),done=list.filter(s=>s.status==='levert').length,nx=left[0];
   const legs=[];for(let i=0;i<left.length;i+=S.legSize)legs.push(left.slice(i,i+S.legSize));
-  return `<div class="row" style="align-items:flex-end;margin-top:12px"><div class="score">${done}<span class="mut" style="font-size:24px"> av ${list.length} levert</span></div></div>${strip(list,nx?.id)}
+  return `${returBanner()}<div class="row" style="align-items:flex-end;margin-top:12px"><div class="score">${done}<span class="mut" style="font-size:24px"> av ${list.length} levert</span></div></div>${strip(list,nx?.id)}
   ${nx?`<div class="next"><div class="note" style="color:#ffd9dc">Neste stopp, nr. ${list.indexOf(nx)+1}</div><div class="big">${esc(nx.navn||'(uten navn)')}</div><div class="adr">${esc(nx.adresse)}, ${esc(nx.postnr)} ${esc(nx.poststed)}</div>${nx.merknad?`<div>${esc(nx.merknad)}</div>`:''}${nx.telefon?`<div>Tlf ${esc(nx.telefon)}</div>`:''}
    <div class="row" style="margin-top:14px"><a class="btn pri grow" href="${esc(legUrl([nx]))}" target="_blank" rel="noopener">Naviger hit</a><button class="ok grow" data-st="levert" data-id="${esc(nx.id)}">Levert</button><button class="warn" data-st="ikkehjemme" data-id="${esc(nx.id)}">Ikke hjemme</button></div></div>`
    :`<div class="next"><div class="big">Ferdig!</div><p>Alle stopp er registrert. ${list.length-done?`${list.length-done} var ikke hjemme, se under.`:''}</p></div>`}
@@ -590,13 +591,19 @@ async function qrLagre(s,st,kode){
   const now=new Date().toISOString();
   await guard(S.db.doc('blomster/'+s.id).update(kode?{status:st,tid:s.status===st&&s.tid?s.tid:now,qr:kode,qrTid:now}:{status:st,tid:now,qr:'',qrTid:''}))}
 function qrVis(html){QR.el.innerHTML=html}
+/* Interflora-siden har ingen «tilbake»-lenke. Vi åpner den i samme fane og husker stoppet,
+   så «tilbake» i nettleseren lander på Kjør-siden med en bekreftelse. */
+function tilInterflora(s,st,url){LS.set('retur',{id:s.id,tur:s.tur,st,t:Date.now()});LS.set('view',{v:'tur',id:s.tur});location.href=String(url).trim()}
+function returBanner(){const r=S.retur;if(!r)return'';const s=S.blomster.find(x=>x.id===r.id);if(!s)return'';
+  return `<div class="panel" style="margin-top:12px;border-color:var(--green)"><div class="row"><div class="grow"><b>${esc(s.navn||s.adresse)}</b> er registrert som ${r.st==='levert'?'levert':'ikke hjemme'}.<div class="note">Husket du å velge alternativ på Interflora-siden?</div></div>
+  <a class="btn small" href="${esc(String(s.lappQr||s.qr||'').trim())}" data-act="interflora" data-id="${esc(s.id)}">Åpne igjen</a><button class="small ghost" data-act="lukkretur">OK</button></div></div>`}
 function qrFerdigVis(s,st,kode,el){
   if(!el){qrLukk();el=document.createElement('div');el.className='qrov';document.body.appendChild(el);QR={el,stopp:true}}
   const lbl=st==='levert'?'Levert':'Ikke hjemme';
       el.innerHTML=`<h3 style="color:#4fc287">QR skannet. ${lbl} er registrert.</h3><div class="note">${esc(s.navn||'')} · ${esc(s.adresse||'')}</div>
-      ${erUrl(kode)?`<p class="note">Fullfør registreringen hos Bryns Blomster: åpne lenken og svar «${lbl}».</p><a class="btn ok" href="${esc(kode.trim())}" target="_blank" rel="noopener" id="qrBryns">Åpne Bryns-registreringen</a>`:`<p class="note">Kode: ${esc(kode)}</p>`}
+      ${erUrl(kode)?`<p class="note">Fullfør registreringen hos Bryns Blomster: åpne lenken og svar «${lbl}».</p><a class="btn ok" href="${esc(kode.trim())}" id="qrBryns">Åpne Bryns-registreringen</a>`:`<p class="note">Kode: ${esc(kode)}</p>`}
       <button type="button" class="pri" id="qrFerdig">Ferdig, neste stopp</button>`;
-      el.querySelector('#qrBryns')?.addEventListener('click',()=>setTimeout(qrLukk,300));
+      el.querySelector('#qrBryns')?.addEventListener('click',e=>{e.preventDefault();qrLukk();tilInterflora(s,st,kode)});
       el.querySelector('#qrFerdig').addEventListener('click',qrLukk);}
 async function qrSkann(s,st){
   qrLukk();const el=document.createElement('div');el.className='qrov';document.body.appendChild(el);QR={el,stopp:false};
@@ -642,6 +649,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')qrLukk()});
    if(!sw.aktiv)return;sw.dx=dx;const base=sw.åpen?-96:0;const x=Math.max(-120,Math.min(0,base+dx));sw.el.querySelector('.tag').style.transform=`translateX(${x}px)`},{passive:true});
  document.addEventListener('touchend',()=>{if(!sw)return;const{el,dx,åpen,aktiv}=sw;sw=null;el.classList.remove('drar');el.querySelector('.tag').style.transform='';
    if(!aktiv)return;const nyÅpen=åpen?dx<40:dx<-48;el.classList.toggle('apen',nyÅpen)});}
+window.addEventListener('pageshow',e=>{if(!e.persisted)return;const r=LS.get('retur',null);if(r&&Date.now()-r.t<3600e3){S.retur=r;S.tab='kjor';S.view={v:'tur',id:r.tur};render()}});
 
 /* ---------- hendelser ---------- */
 $('#home').onclick=()=>go({v:'home'});
@@ -652,12 +660,13 @@ document.addEventListener('click',async e=>{
   if(b.dataset.tab){S.tab=b.dataset.tab;S.edit=null;render();return}
   if(b.dataset.st){const s=S.blomster.find(x=>x.id===b.dataset.id);if(!s)return;
     if(b.dataset.st==='venter'){b.disabled=true;await guard(S.db.doc('blomster/'+s.id).update({status:'venter',tid:'',qr:'',qrTid:''}));return}
-    if(s.lappQr&&erUrl(s.lappQr)){const w=window.open(s.lappQr.trim(),'_blank');if(w)try{w.opener=null}catch{}b.disabled=true;await qrLagre(s,b.dataset.st,s.lappQr);
-      if(!w)qrFerdigVis(s,b.dataset.st,s.lappQr);return}
+    if(s.lappQr&&erUrl(s.lappQr)){b.disabled=true;await qrLagre(s,b.dataset.st,s.lappQr);tilInterflora(s,b.dataset.st,s.lappQr);return}
     qrSkann(s,b.dataset.st);return}
   const act=b.dataset.act,t=tur();
   if(act==='skannqr'){const s=S.blomster.find(x=>x.id===b.dataset.id);if(s)qrSkann(s,s.status);return}
   if(act==='swipeslett'){const id=b.dataset.id;if(S.edit===id)S.edit=null;await guard(S.db.doc('blomster/'+id).delete());const t=tur();if(t?.rutet)await guard(S.db.doc('turer/'+t.id).update({rutet:false}));render();return}
+  if(act==='lukkretur'){S.retur=null;LS.set('retur',null);render();return}
+  if(act==='interflora'){e.preventDefault();const s=S.blomster.find(x=>x.id===b.dataset.id);if(s)tilInterflora(s,s.status,s.lappQr||s.qr);return}
   if(act==='gatemode'){S.gateMode=b.dataset.m;S.gateErr='';render();return}
   if(act==='loggut'){loggUt();return}
   if(act==='csv'){lastNedCsv();return}
