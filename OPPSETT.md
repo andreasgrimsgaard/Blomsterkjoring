@@ -38,7 +38,7 @@ Domenet er `blomst.uhg.no`.
 3. **Firestore Database → Data → Start collection**: kall samlingen `admins`. Lim inn UID-en som **Document ID**, og legg til feltet `navn` med navnet til admin. Lagre.
 4. Lim inn reglene fra `firestore.rules` på nytt under **Regler**, og trykk **Publiser**.
 
-Flere admins legger du til fra admin-siden under **Administratorer**: skriv navn og e-post, så får den nye en e-post med lenke for å velge passord. Legg gjerne inn mobilnummer, så kan du sende en SMS med lenke og kort instruks, akkurat som til sjåførene. **Slett** fjerner admin-tilgangen helt; personen kan legges til igjen senere med samme e-post. Husk å publisere `firestore.rules` på nytt når reglene endres.
+Flere admins legger du til fra admin-siden under **Administratorer**: skriv navn, mobil og e-post. Den nye får et midlertidig passord, som du sender på SMS sammen med lenken, og velger sitt eget passord første gang de logger inn. Legg gjerne inn mobilnummer, så kan du sende en SMS med lenke og kort instruks, akkurat som til sjåførene. **Slett** fjerner admin-tilgangen helt; personen kan legges til igjen senere med samme e-post. Husk å publisere `firestore.rules` på nytt når reglene endres.
 
 ## Daglig bruk
 
