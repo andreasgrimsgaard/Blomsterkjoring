@@ -490,6 +490,19 @@ async function qrFraBilde(file,info){
         info.box=[Math.min(...xs),Math.min(...ys),Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys)];
         info.vinkel=Math.atan2(L.topRightCorner.y-L.topLeftCorner.y,L.topRightCorner.x-L.topLeftCorner.x)*180/Math.PI}break}}
   return[...found]}
+/* Claude leser lappen via vår Cloudflare Worker (CFG.lappLeser). Feiler det, leser telefonen selv med Tesseract. */
+async function bildeTilJpeg(bmp,max=2000){const sc=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
+  c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.85).split(',')[1]}
+function fraClaude(l){const m=[];if(l.bedrift&&l.mottaker&&l.bedrift!==l.mottaker)m.push('Bedrift: '+l.bedrift);if(l.co)m.push('C/O '+l.co);if(l.levinfo)m.push(l.levinfo);
+  if(l.dor_nabo&&!/d[øo]r\s*:\s*nei\s*nabo\s*:\s*nei/i.test(l.dor_nabo))m.push(l.dor_nabo);
+  return{navn:l.mottaker||l.bedrift||'',adresse:l.adresse||'',postnr:String(l.postnr||'').replace(/\D/g,'').slice(0,4),poststed:tc(l.poststed||''),telefon:String(l.telefon||'').replace(/[^\d+]/g,''),merknad:m.join('. '),ordrenr:String(l.ordrenr||'').replace(/\D/g,''),usikker:!!l.usikker}}
+async function lesMedClaude(bmp){
+  const u=window.firebase?.auth?.().currentUser;if(!CFG.lappLeser||S.demo||!u)return null;
+  const token=await u.getIdToken();const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),60000);
+  try{const r=await fetch(CFG.lappLeser.replace(/\/$/,'')+'/les',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({bilde:await bildeTilJpeg(bmp),media_type:'image/jpeg'})});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.feil||('feil '+r.status));
+    return(j.lapper||[]).map(fraClaude).filter(r=>(r.navn||r.adresse)&&!erButikk(r))}
+  finally{clearTimeout(tm)}}
 /* Leser ett bilde. Prøver flere bildebehandlinger til mottakeren er funnet. */
 const komplett=l=>l.filter(r=>r.adresse&&/^\d{4}$/.test(String(r.postnr||''))&&kjentPostnr(r.postnr)).length;
 async function lesLapp(file,steg){
@@ -498,6 +511,10 @@ async function lesLapp(file,steg){
   // QR-koden viser hvilken vei lappen ligger. Snu bildet så teksten blir vannrett.
   const snu=info.vinkel==null?0:((Math.round(-info.vinkel/90)*90)%360+360)%360;
   if(snu){steg?.('snur bildet …');const c=await prepV(bmp,{mode:'farge',rot:snu,max:3000});bmp.close?.();bmp=await createImageBitmap(c);info={};await qrFraBilde(bmp,info).catch(()=>[])}
+  let claudeFeil='';
+  if(CFG.lappLeser&&!S.demo){steg?.('Claude leser lappen …');
+    try{const list=await lesMedClaude(bmp);if(list){bmp.close?.();return{list,text:'',qrs,claude:true}}}
+    catch(e){claudeFeil=e?.name==='AbortError'?'Claude brukte for lang tid':(e?.message||String(e));steg?.('Claude svarte ikke, telefonen leser selv …')}}
   const w=await ocrWorker();
   const forsok=[];
   if(info.box){const[qx,qy,qw]=info.box;const x0=Math.max(0,qx-3.8*qw),y0=Math.max(0,qy-4.2*qw),x1=Math.min(bmp.width,qx+1.3*qw),y1=Math.min(bmp.height,qy+1.2*qw);
@@ -517,7 +534,7 @@ async function lesLapp(file,steg){
       const list=parseTags(data.text).filter(r=>r&&(r.navn||r.adresse));if(komplett(list)>komplett(best.list)){best={list,text:data.text};break}}}
   bmp.close?.();
   best.list=best.list.filter(r=>r.adresse||r.ordrenr);
-  return{...best,qrs}}
+  return{...best,qrs,claudeFeil}}
 let fotoNr=0,fotoKjorer=false;
 async function readPhotos(files){
   const t=tur();if(!t)return;
@@ -526,14 +543,16 @@ async function readPhotos(files){
   if(fotoKjorer)return;fotoKjorer=true;
   try{let q;while((q=S.queue.find(q=>q.state==='venter'))){
     q.state='leser';render();
-    try{const {list,text,qrs}=await lesLapp(q.file,m=>{q.state=m;render()});q.file=null;
-      const halv=list.filter(r=>!r.adresse||!/^\d{4}$/.test(String(r.postnr||'')));
+    try{const {list,text,qrs,claude,claudeFeil}=await lesLapp(q.file,m=>{q.state=m;render()});q.file=null;
+      const halv=list.filter(r=>!r.adresse||!/^\d{4}$/.test(String(r.postnr||''))),usikre=list.filter(r=>r.usikker).length;
       for(const r of list){const m=qrs.find(k=>r.ordrenr&&ordreFraQr(k)===r.ordrenr)||(list.length===1&&qrs.length===1?qrs[0]:null);if(m){r.lappQr=m;if(!r.ordrenr)r.ordrenr=ordreFraQr(m)}}
       let dup=0;for(const r of list)if(await addStop(q.tur,r)==='dup')dup++;
       const ny=list.length-dup;
-      if(list.length&&halv.length)q.bad=true;
-      if(list.length){q.state=(halv.length?`${halv.length} lapp${halv.length>1?'er':''} mangler adresse eller postnummer. Ta et nytt bilde, eller trykk «Rett». `:'')+(ny?`${ny} lapp${ny>1?'er':''} lagt til. Sjekk at alt stemmer.`:'')+(dup?` ${dup} var allerede lest inn.`:'')}
+      if(list.length&&(halv.length||usikre))q.bad=true;
+      if(list.length){q.state=(halv.length?`${halv.length} lapp${halv.length>1?'er':''} mangler adresse eller postnummer. Ta et nytt bilde, eller trykk «Rett». `:'')+(usikre&&!halv.length?`Noe var vanskelig å lese på ${usikre>1?usikre+' lapper':'én lapp'}. Sjekk navn og adresse mot lappen. `:'')+(ny?`${ny} lapp${ny>1?'er':''} lagt til. Sjekk at alt stemmer.`:'')+(dup?` ${dup} var allerede lest inn.`:'')}
+      else if(claude){q.state='Claude fant ingen kjørelapp i bildet. Ta et nytt bilde der hele lappen er synlig, eller skriv inn selv.';q.bad=true}
       else{q.state=erKjorelapp(text)?'fant ikke mottakeren på lappen. Ta et nytt bilde rett ovenfra med hele lappen synlig, gjerne med lommelykt på.':'fant ingen lapp i bildet. Ta et nytt bilde nærmere, med lommelykt på hvis det er mørkt, eller skriv inn selv.';q.bad=true}
+      if(claudeFeil)console.warn('Claude-lesing feilet, brukte Tesseract:',claudeFeil);
       q.done=true}
     catch(e){q.state='noe gikk galt: '+(e?.message||e)+'. Prøv igjen.';q.done=true;q.bad=true;q.file=null}
     render()}}
