@@ -16,13 +16,25 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/koder/$(get(/databases/$(database)/documents/sjaforer/$(request.auth.uid)).data.kode)).data.aktiv == true;
     }
 
-    // Admins kan se, legge til og fjerne (aktiv: false) andre admins, men ikke fjerne seg selv.
+    // Admins kan se, legge til, endre og slette andre admins, men ikke slette eller deaktivere seg selv.
+    // En bruker med en invitasjon (admininvitasjoner/{epost}) kan gjøre seg selv til admin ved innlogging.
     match /admins/{uid} {
       allow get: if (innlogget() && request.auth.uid == uid) || erAdmin();
-      allow list, create: if erAdmin();
+      allow list: if erAdmin();
+      allow create: if erAdmin()
+        || (innlogget() && request.auth.uid == uid
+            && request.auth.token.email != null
+            && exists(/databases/$(database)/documents/admininvitasjoner/$(request.auth.token.email.lower()))
+            && request.resource.data.get('aktiv', true) != false);
       allow update: if erAdmin()
         && (uid != request.auth.uid || request.resource.data.get('aktiv', true) != false);
       allow delete: if erAdmin() && uid != request.auth.uid;
+    }
+    // Invitasjoner for e-poster som allerede har en bruker i Firebase (f.eks. en admin som ble slettet og legges til igjen).
+    match /admininvitasjoner/{epost} {
+      allow get, delete: if erAdmin()
+        || (innlogget() && request.auth.token.email != null && request.auth.token.email.lower() == epost);
+      allow list, create, update: if erAdmin();
     }
     // Kodene er dokument-id-er (navn, telefon, aktiv, smsSendt). Sjåfører kan slå opp én kode, men ikke liste dem.
     match /koder/{kode} {
