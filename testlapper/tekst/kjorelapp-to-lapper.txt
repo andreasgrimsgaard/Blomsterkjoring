@@ -1,0 +1,24 @@
+KJØRELAPP 1
+Utfører: 082 Interflora Bryns Blomster AS
+Adresse: Stridsklev Ring 32
+Postnr/sted:3929 PORSGRUNN
+Telefon: 35511100
+Lev.dato: 2026-12-04
+Lev.info: Ring på før levering
+Ordrenr: 57080111
+Mottaker:
+Bedrift: Porsgrunn Kommune
+C/O: Ola Hansen
+Adresse: Storgata 150
+Postnr/sted:3915 PORSGRUNN
+Telefon: 90000000
+Dør: Ja Nabo: Nei
+KJØRELAPP 2
+Utfører: 082 Interflora Bryns Blomster AS
+Adresse: Stridsklev Ring 32
+Postnr/sted:3929 PORSGRUNN
+Ordrenr: 57080222
+Mottaker: Per Olsen
+Adresse: Bokfinkveien 12
+Postnr/sted:3929 PORSGRUNN
+Telefon: 412 34 567
