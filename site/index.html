@@ -454,8 +454,14 @@ function parseFeltLapper(text){
     if(f.k==='dor'){cur.dor=f.v;continue}}
   if(cur&&(cur.navn||cur.adresse))out.push(cur);
   return out.map(r=>{const m=[];if(r.bedrift&&r.bedrift!==r.navn)m.push('Bedrift: '+r.bedrift);if(r.co)m.push('C/O '+r.co);if(r._info)m.push(r._info);
-    if(r.dor&&!/d[øo]r\s*:\s*nei\s*nabo\s*:\s*nei/i.test(r.dor))m.push(r.dor);
+    if(r.dor){const dn=dorNabo('','',r.dor);if(dn)m.unshift(dn)}
     return{navn:r.navn,adresse:r.adresse,postnr:r.postnr,poststed:r.poststed,telefon:r.telefon,merknad:m.join('. '),ordrenr:r.ordrenr}})}
+/* Dør/Nabo vises alltid tydelig på stoppet: «Dør: JA · Nabo: NEI». */
+const jn=v=>{const t=String(v||'').toLowerCase();return /^\s*(ja|yes|x)\b/.test(t)?'JA':/^\s*(nei|no)\b/.test(t)?'NEI':''};
+function dorNabo(dor,nabo,raa){let d=jn(dor),n=jn(nabo);const r=String(raa||'');
+  if(!d){const m=r.match(/d[øo]r\s*:?\s*(ja|nei)\b(?!\s*\/)/i);if(m)d=m[1].toUpperCase()}
+  if(!n){const m=r.match(/nabo\s*:?\s*(ja|nei)\b(?!\s*\/)/i);if(m)n=m[1].toUpperCase()}
+  if(d||n)return`Dør: ${d||'?'} · Nabo: ${n||'?'}`;return r.replace(/\s+/g,' ').trim()}
 /* Butikken (Utfører på lappen, og lageret) skal aldri bli et stopp. */
 const BUTIKK=[{gate:'stridsklevring',nr:'32',p:'3929'}];
 function erButikk(r){const sp=splitAdr(r.adresse||'');const g=norm(sp.gate).replace(/^adresse:?/,'');
@@ -499,7 +505,7 @@ async function qrFraBilde(file,info){
 async function bildeTilJpeg(bmp,max=2000){const sc=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
   c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.85).split(',')[1]}
 function fraClaude(l){const m=[];if(l.bedrift&&l.mottaker&&l.bedrift!==l.mottaker)m.push('Bedrift: '+l.bedrift);if(l.co)m.push('C/O '+l.co);if(l.levinfo)m.push(l.levinfo);
-  if(l.dor_nabo&&!/d[øo]r\s*:\s*nei\s*nabo\s*:\s*nei/i.test(l.dor_nabo))m.push(l.dor_nabo);
+  const dn=dorNabo(l.dor,l.nabo,l.dor_nabo);if(dn)m.unshift(dn);
   return{navn:l.mottaker||l.bedrift||'',adresse:l.adresse||'',postnr:String(l.postnr||'').replace(/\D/g,'').slice(0,4),poststed:tc(l.poststed||''),telefon:String(l.telefon||'').replace(/[^\d+]/g,''),merknad:m.join('. '),ordrenr:String(l.ordrenr||'').replace(/\D/g,''),usikker:!!l.usikker}}
 async function lesMedClaude(bmp){
   const u=window.firebase?.auth?.().currentUser;if(!CFG.lappLeser||S.demo||!u)return null;
