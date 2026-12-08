@@ -212,7 +212,7 @@ const visKode=k=>k.length===8?k.slice(0,4)+'-'+k.slice(4):k.length===6?k.slice(0
 /* 6 tegn uten forvekslingstegn (ikke 0/O, 1/I), vises som K7R-M2X. 32^6 ≈ 1 milliard mulige koder. */
 function nyKode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=crypto.getRandomValues(new Uint8Array(6));return[...r].map(x=>A[x%A.length]).join('')}
 /* Sjåførlenke: ?kode=XXXX-XXXX logger sjåføren rett inn. */
-const adminLenke=(()=>{try{const u=new URL(location.href);if(!u.searchParams.has('admin'))return false;u.searchParams.delete('admin');history.replaceState(null,'',u.pathname+u.search+u.hash);return true}catch{return false}})();
+const adminLenke=(()=>{try{const u=new URL(location.href);if(!u.searchParams.has('admin'))return false;const v=u.searchParams.get('admin')||'';u.searchParams.delete('admin');history.replaceState(null,'',u.pathname+u.search+u.hash);return{epost:v}}catch{return false}})();
 const lenkeKode=(()=>{try{const u=new URL(location.href),k=normKode(u.searchParams.get('kode'));if(u.searchParams.has('kode')){u.searchParams.delete('kode');history.replaceState(null,'',u.pathname+u.search+u.hash)}return k||null}catch{return null}})();
 const SMS_MAL='Hei {fornavn}! Takk for at du kjører blomster for Urædd Håndball.\n\nÅpne denne lenken på telefonen, så er du logget inn:\n{lenke}\n\nSjåførkoden din er {kode} hvis appen spør etter den.\n\nSlik gjør du:\n1. Trykk «Start ny tur».\n2. Ta bilde av lappen på hver blomst du tar med i bilen.\n3. Trykk «Lag rute» og kjør.\n4. Ved hver dør: trykk «Levert» eller «Ikke hjemme», og skann QR-koden på lappen.';
 const tlfNorm=t=>{let d=String(t||'').replace(/[^\d+]/g,'');if(d.startsWith('00'))d='+'+d.slice(2);if(/^\d{8}$/.test(d))d='+47'+d;return d.length>=8?d:''};
@@ -222,9 +222,12 @@ const smsTekst=k=>(S.smsMal?.tekst||SMS_MAL).replaceAll('{fornavn}',String(k.nav
 const smsHref=k=>'sms:'+tlfNorm(k.telefon)+'?body='+encodeURIComponent(smsTekst(k));
 const tidKort=iso=>{const d=new Date(iso);return isNaN(d)?'':d.toLocaleDateString('nb-NO',{day:'numeric',month:'numeric'})+' kl. '+d.toLocaleTimeString('nb-NO',{hour:'2-digit',minute:'2-digit'})};
 const adminAktiv=d=>d.exists&&d.data().aktiv!==false;
-const ADMIN_MAL='Hei {fornavn}! Du er nå admin for blomsterkjøringen til Urædd Håndball.\n\nÅpne {lenke} og logg inn med e-posten {epost}. Passordet velger du via e-posten du har fått (sjekk søppelpost), eller trykk «Glemt passord?».\n\nPå admin-siden ser du telleverket, legger inn sjåfører og sender dem SMS med koden, og følger med på leveringene.';
-const adminLenkeUrl=()=>location.origin+location.pathname.replace(/index\.html$/,'')+'?admin';
-const adminSmsTekst=a=>(S.smsMal?.admin||ADMIN_MAL).replaceAll('{fornavn}',String(a.navn||'').trim().split(/\s+/)[0]||'').replaceAll('{navn}',a.navn||'').replaceAll('{epost}',a.epost||'').replaceAll('{lenke}',adminLenkeUrl()).replace('Hei !','Hei!');
+const ADMIN_MAL='Hei {fornavn}! Du er nå admin for blomsterkjøringen til Urædd Håndball.\n\nÅpne {lenke}\nE-post: {epost}\n{passordlinje}\n\nPå admin-siden ser du telleverket, legger inn sjåfører og sender dem SMS med koden, og følger med på leveringene.';
+const adminLenkeUrl=a=>location.origin+location.pathname.replace(/index\.html$/,'')+'?admin='+encodeURIComponent(a?.epost||'');
+const harMidlPw=a=>!!(a?.byttPassord&&a?.midlertidigPassord);
+const passordLinje=a=>harMidlPw(a)?'Midlertidig passord: '+a.midlertidigPassord+'\nFørste gang du logger inn, velger du ditt eget passord.':'Passord: ditt eget. Har du glemt det eller ikke valgt et, trykk «Glemt passord?» på innloggingen.';
+function nyttPw(){const A='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789',r=crypto.getRandomValues(new Uint8Array(10));return[...r].map(x=>A[x%A.length]).join('')}
+const adminSmsTekst=a=>(S.smsMal?.admin||ADMIN_MAL).replaceAll('{fornavn}',String(a.navn||'').trim().split(/\s+/)[0]||'').replaceAll('{navn}',a.navn||'').replaceAll('{epost}',a.epost||'').replaceAll('{passordlinje}',passordLinje(a)).replaceAll('{passord}',harMidlPw(a)?a.midlertidigPassord:'ditt eget').replaceAll('{lenke}',adminLenkeUrl(a)).replace('Hei !','Hei!');
 const smsFor=(type,x)=>type==='admin'?adminSmsTekst(x):smsTekst(x);
 const smsHrefT=(type,x)=>'sms:'+tlfNorm(x.telefon)+'?body='+encodeURIComponent(smsFor(type,x));
 const smsListe=type=>type==='admin'?[...S.admins.filter(a=>a.aktiv!==false),...S.invitasjoner]:S.koder.filter(k=>k.aktiv!==false);
@@ -258,7 +261,7 @@ async function init(){
     try{
       const db=firebaseDb();
       if(u&&!u.isAnonymous){const a=await db.topDoc('admins/'+u.uid).get();
-        if(adminAktiv(a)){S.role='admin';S.meg={id:u.uid,navn:a.data().navn||''};S.gate=false;start(db);return}
+        if(adminAktiv(a)){S.role='admin';S.meg={id:u.uid,navn:a.data().navn||''};S.byttPw=!!a.data().byttPassord;S.gate=false;start(db);return}
         const inv=await brukInvitasjon(u);if(inv){S.role='admin';S.meg={id:u.uid,navn:inv.navn};S.gate=false;start(db);return}
         S.gateErr='Denne brukeren er ikke admin.';await firebase.auth().signOut();}
       else if(u){const s=await db.topDoc('sjaforer/'+u.uid).get();
@@ -266,7 +269,7 @@ async function init(){
           if(k.exists&&k.data().aktiv!==false){S.role='sjafor';S.meg={id:k.id,navn:k.data().navn||''};S.gate=false;start(db);return}
           S.gateErr='Koden din er ikke lenger aktiv. Spør admin om en ny.'}}
     }catch(e){S.gateErr='Fikk ikke kontakt med databasen: '+(e?.message||e)}
-    if(adminLenke&&!S.adminLenkeBrukt){S.adminLenkeBrukt=true;S.gateMode='admin'}
+    if(adminLenke&&!S.adminLenkeBrukt){S.adminLenkeBrukt=true;S.gateMode='admin';S.gateEpost=adminLenke.epost}
     S.gate=true;S.gateBusy=false;S.loaded=true;render();
     if(lenkeKode&&!(u&&!u.isAnonymous)&&!S.lenkeBrukt){S.lenkeBrukt=true;driverLogin(lenkeKode)}})}
 async function driverLogin(kode){
@@ -283,8 +286,24 @@ async function adminLogin(epost,passord){
     const a=await firebaseDb().topDoc('admins/'+c.user.uid).get();
     const inv=adminAktiv(a)?null:await brukInvitasjon(c.user);
     if(!adminAktiv(a)&&!inv){await auth.signOut();throw new Error('brukeren er ikke registrert som admin')}
-    S.role='admin';S.meg={id:c.user.uid,navn:inv?inv.navn:a.data().navn||''};S.gate=false;S.gateBusy=false;S.loaded=false;start(firebaseDb());go({v:'admin'})}
+    S.role='admin';S.meg={id:c.user.uid,navn:inv?inv.navn:a.data().navn||''};S.byttPw=!inv&&!!a.data().byttPassord;S.gate=false;S.gateBusy=false;S.loaded=false;start(firebaseDb());go({v:'admin'})}
   catch(e){S.gateBusy=false;S.gateErr=e?.code==='auth/invalid-credential'||e?.code==='auth/wrong-password'||e?.code==='auth/user-not-found'?'Feil e-post eller passord.':'Innlogging feilet: '+(e?.message||e);render()}}
+async function byttPassord(pw1,pw2){
+  if(pw1.length<8){S.pwErr='Passordet må ha minst 8 tegn.';render();return}
+  if(pw1!==pw2){S.pwErr='Passordene er ikke like.';render();return}
+  S.pwErr='';S.pwBusy=true;render();
+  try{const u=firebase.auth().currentUser;await u.updatePassword(pw1);
+    await S.db.topDoc('admins/'+u.uid).update({byttPassord:false,midlertidigPassord:'',passordByttet:new Date().toISOString()});
+    S.byttPw=false;go({v:'admin'})}
+  catch(e){S.pwErr=e?.code==='auth/requires-recent-login'?'Av sikkerhetshensyn må du logge inn på nytt med det midlertidige passordet før du velger nytt.':e?.code==='auth/weak-password'?'Passordet er for svakt. Velg et lengre passord.':'Klarte ikke å bytte passord: '+(e?.message||e);
+    if(e?.code==='auth/requires-recent-login'){S.pwErr+=' Logger ut …';render();setTimeout(loggUt,2500)}}
+  finally{S.pwBusy=false;render()}}
+function byttPwView(){return `<h2>Velg ditt eget passord</h2><form class="panel" id="byttPwF"><p style="margin-top:0">Du logget inn med et midlertidig passord. Velg et nytt passord som bare du kjenner.</p>
+  <input type="email" autocomplete="username" value="${esc(firebase.auth().currentUser?.email||'')}" class="hide" readonly>
+  <label for="pw1">Nytt passord (minst 8 tegn)</label><input id="pw1" type="password" autocomplete="new-password" required minlength="8">
+  <label for="pw2">Gjenta passordet</label><input id="pw2" type="password" autocomplete="new-password" required minlength="8">
+  <div class="row" style="margin-top:12px"><button class="pri" ${S.pwBusy?'disabled':''}>${S.pwBusy?'Lagrer …':'Lagre passord'}</button><button type="button" class="ghost small" data-act="loggut">Logg ut</button></div>
+  ${S.pwErr?`<p class="err">${esc(S.pwErr)}</p>`:''}</form>`}
 async function glemtPassord(epost){
   if(!epost){S.gateErr='Skriv e-postadressen din først, og trykk Glemt passord igjen.';render();return}
   try{firebase.auth().languageCode='no';await firebase.auth().sendPasswordResetEmail(epost);S.gateErr='Hvis e-posten finnes, er det sendt en lenke for å velge nytt passord til '+epost+'. Sjekk også søppelpost.'}
@@ -296,18 +315,18 @@ async function nyAdmin(navn,epost,telefon){
   if(fin&&fin.aktiv!==false){S.adminMsg=(fin.navn||epost)+' er allerede admin.';render();return}
   if(fin){await guard(S.db.topDoc('admins/'+fin.id).update({aktiv:true,navn:navn||fin.navn||'',telefon}));S.adminMsg=(navn||fin.navn||epost)+' er admin igjen.';render();return}
   S.adminBusy=true;S.adminMsg='';render();let app2=null;
-  const ok=()=>`${navn||epost} er lagt til som admin. Det er sendt en e-post til ${epost} med en lenke for å velge passord. Den kan havne i søppelpost.${telefon?' Send gjerne SMS-en også.':''}`;
   try{app2=firebase.initializeApp(CFG.firebase,'nyadmin'+Date.now());const a2=app2.auth();
     await a2.setPersistence(firebase.auth.Auth.Persistence.NONE);
-    const pw=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(36)).join('')+'Aa1!';
+    const pw=nyttPw();
     let c=null;
     try{c=await a2.createUserWithEmailAndPassword(epost,pw)}
     catch(e){if(e?.code!=='auth/email-already-in-use')throw e}
     const data={navn,epost,telefon,opprettet:new Date().toISOString(),lagtTilAv:firebase.auth().currentUser?.email||''};
-    if(c){await S.db.topDoc('admins/'+c.user.uid).set(data);await a2.signOut()}
-    else await S.db.topDoc('admininvitasjoner/'+epost).set(data);
-    firebase.auth().languageCode='no';await firebase.auth().sendPasswordResetEmail(epost);
-    S.adminMsg=ok()}
+    if(c){await S.db.topDoc('admins/'+c.user.uid).set({...data,midlertidigPassord:pw,byttPassord:true});await a2.signOut();
+      S.adminMsg=`${navn||epost} er lagt til som admin. ${telefon?'Trykk «Send SMS» under for å sende lenke og midlertidig passord.':`Midlertidig passord: ${pw}. Gi det til ${navn||'personen'}, som velger sitt eget passord første gang.`}`}
+    else{await S.db.topDoc('admininvitasjoner/'+epost).set(data);
+      firebase.auth().languageCode='no';await firebase.auth().sendPasswordResetEmail(epost);
+      S.adminMsg=`${navn||epost} er lagt til som admin. Denne e-posten har brukt appen før, så passordet velges via e-posten som nå er sendt (eller «Glemt passord?»).${telefon?' Send gjerne SMS-en også.':''}`}}
   catch(e){S.adminMsg=e?.code==='auth/invalid-email'?'Ugyldig e-postadresse.':e?.code==='permission-denied'?'Fikk ikke lagre den nye admin. Er de nye reglene i firestore.rules publisert i Firebase?':'Klarte ikke å legge til admin: '+(e?.message||e)}
   finally{if(app2)app2.delete().catch(()=>{});S.adminBusy=false;render()}}
 async function leggTilSjaforer(linjer){
@@ -601,7 +620,7 @@ function oversiktView(){
     return Object.keys(km).sort((a,b)=>(a==='Annet')-(b==='Annet')||a.localeCompare(b,'nb')).map(n=>{const r=km[n].sort((a,b)=>a[0].localeCompare(b[0])),sum=f=>r.reduce((x,[,v])=>x+v[f],0);
       return `<tr class="kom"><th colspan="2">${esc(n)}</th><th class="n">${sum('n')}</th><th class="n">${sum('d')}</th><th class="n">${sum('i')}</th></tr>`+r.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v.p)}</td><td class="n">${v.n}</td><td class="n">${v.d}</td><td class="n">${v.i}</td></tr>`).join('')}).join('')})()||'<tr><td colspan="5" class="mut">Ingen blomster registrert ennå.</td></tr>'}</tbody></table></div>`}
 function gateView(){
-  if(S.gateMode==='admin')return `<h2>Admin</h2><form class="panel" id="adminF"><label for="epost">E-post</label><input id="epost" type="email" autocomplete="username" required>
+  if(S.gateMode==='admin')return `<h2>Admin</h2><form class="panel" id="adminF"><label for="epost">E-post</label><input id="epost" type="email" autocomplete="username" required value="${esc(S.gateEpost||'')}">
   <label for="passord">Passord</label><input id="passord" type="password" autocomplete="current-password" required>
   <div class="row" style="margin-top:12px"><button class="pri" ${S.gateBusy?'disabled':''}>${S.gateBusy?'Logger inn …':'Logg inn'}</button><button type="button" class="ghost" data-act="gatemode" data-m="sjafor">Jeg er sjåfør</button><button type="button" class="ghost small" data-act="glemtpw">Glemt passord?</button></div>
   ${S.gateErr?`<p class="err">${esc(S.gateErr)}</p>`:''}</form>`;
@@ -657,7 +676,7 @@ function adminerView(){
   const rad=a=>{const tlf=tlfNorm(a.telefon);
    if(S.edit==='adm:'+a.id)return `<form class="panel" id="adminEditF" data-id="${esc(a.id)}"><div class="grid2"><div><label for="ae_navn">Navn</label><input id="ae_navn" value="${esc(a.navn||'')}"></div><div><label for="ae_tlf">Mobil</label><input id="ae_tlf" type="tel" inputmode="tel" value="${esc(tlfVis(a.telefon))}"></div></div>
     <div class="row" style="margin-top:12px"><button class="pri">Lagre</button><button type="button" class="ghost" data-act="cancel">Avbryt</button></div></form>`;
-   return `<div class="panel" style="padding:12px 14px"><h3>${esc(a.navn||'Uten navn')}${a.id===me?' <span class="chip g">deg</span>':''}${a.inv?' <span class="chip a">venter på første innlogging</span>':''}</h3>
+   return `<div class="panel" style="padding:12px 14px"><h3>${esc(a.navn||'Uten navn')}${a.id===me?' <span class="chip g">deg</span>':''}${a.inv?' <span class="chip a">venter på første innlogging</span>':harMidlPw(a)?' <span class="chip a">har ikke valgt eget passord</span>':''}</h3>
    <div class="note">${esc(a.epost||'e-post ikke registrert')} · ${tlf?esc(tlfVis(tlf)):'ingen mobil'}</div>
    <div class="note">${a.smsSendt?`<span class="chip g">SMS sendt ${esc(tidKort(a.smsSendt))}</span>`:tlf&&a.id!==me?'<span class="chip">SMS ikke sendt</span>':''}</div>
    <div class="row" style="margin-top:8px">${tlf&&a.id!==me?`<a class="btn small pri" href="${esc(smsHrefT('admin',a))}" data-act="smssendt" data-type="admin" data-id="${esc(a.id)}">${a.smsSendt?'Send SMS igjen':'Send SMS'}</a>`:''}
@@ -665,16 +684,16 @@ function adminerView(){
    <button class="small ghost" data-act="adminedit" data-id="${esc(a.id)}">Rediger</button>
    ${a.epost?`<button class="small ghost" data-act="adminreset" data-id="${esc(a.id)}">Send passord-e-post</button>`:''}
    ${a.id===me?'':S.confirm==='a'+a.id?`<button class="small warn" data-act="adminslett" data-id="${esc(a.id)}">Ja, slett</button>`:`<button class="small ghost" data-act="askadminslett" data-id="${esc(a.id)}">Slett</button>`}</div></div>`};
-  const eks=liste.find(a=>a.id!==me)||{navn:'Kari Nordmann',epost:'kari@eksempel.no'};
+  const eks=liste.find(a=>a.id!==me)||{navn:'Kari Nordmann',epost:'kari@eksempel.no',byttPassord:true,midlertidigPassord:'Xk7mPq2Rta'};
   return `<h2>Administratorer</h2>${koView('admin')}
   <form class="panel" id="nyAdminF"><div class="grid2"><div><label for="adm_navn">Navn</label><input id="adm_navn" required autocomplete="off"></div><div><label for="adm_tlf">Mobil</label><input id="adm_tlf" type="tel" inputmode="tel" placeholder="912 34 567" autocomplete="off"></div></div>
   <label for="adm_epost">E-post</label><input id="adm_epost" type="email" required autocomplete="off">
   <div class="row" style="margin-top:12px"><button class="pri" ${S.adminBusy?'disabled':''}>${S.adminBusy?'Legger til …':'Legg til admin'}</button></div>
-  <p class="note" style="margin-bottom:0">Den nye administratoren får en e-post med lenke for å velge passord. Med mobilnummer kan du også sende en SMS med lenke og kort instruks.</p>
+  <p class="note" style="margin-bottom:0">Den nye administratoren får et midlertidig passord, som sendes på SMS sammen med lenken. Første gang de logger inn, velger de sitt eget passord.</p>
   ${S.adminMsg?`<p style="margin:10px 0 0"><b>${esc(S.adminMsg)}</b></p>`:''}</form>
   ${sendAlleKnapper('admin')}
   ${liste.map(rad).join('')||'<p class="mut">Henter …</p>'}
-  <details class="panel"><summary><b>SMS-teksten til administratorer</b>${S.smsMal?.admin?' · egen tekst':''}</summary><form id="adminMalF"><label for="adminMal">{fornavn}, {navn}, {epost} og {lenke} byttes ut for hver administrator.</label>
+  <details class="panel"><summary><b>SMS-teksten til administratorer</b>${S.smsMal?.admin?' · egen tekst':''}</summary><form id="adminMalF"><label for="adminMal">{fornavn}, {navn}, {epost}, {lenke} og {passordlinje} byttes ut for hver administrator.</label>
    <textarea id="adminMal" rows="10">${esc(S.smsMal?.admin||ADMIN_MAL)}</textarea>
    <div class="row" style="margin-top:10px"><button>Lagre teksten</button>${S.smsMal?.admin?'<button type="button" class="ghost small" data-act="adminmalreset">Tilbake til standardteksten</button>':''}</div>
    <label>Slik blir den for ${esc(eks.navn||'en administrator')}</label><div class="note" style="white-space:pre-wrap;border:1px solid var(--line);border-radius:8px;padding:10px 12px">${esc(adminSmsTekst(eks))}</div></form></details>
@@ -698,6 +717,7 @@ function render(){
   let h='';if(S.err)h+=`<p class="err" style="margin-top:16px">${esc(S.err)}</p>`;
   if(S.slow)h+=`<p class="note">Får ikke kontakt med databasen ennå. Det som vises kan være gammelt.</p>`;
   if(S.gate){$('#app').innerHTML=h+gateView();return}
+  if(S.byttPw&&!S.demo){$('#app').innerHTML=h+byttPwView();return}
   if(!S.db&&S.loaded){$('#app').innerHTML=h;return}
   if(!S.loaded){$('#app').innerHTML=h+'<p class="mut" style="margin-top:20px">Henter turer …</p>';return}
   h+=S.view.v==='tur'?turView():S.view.v==='admin'||S.view.v==='oversikt'?adminView():homeView();
@@ -839,6 +859,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',e=>{if(e.target.id==='cam'||e.target.id==='pick'){const f=[...e.target.files];e.target.value='';if(f.length)readPhotos(f)}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
   if(f.id==='kodeF'){const k=$('#kode').value;a_blur();driverLogin(k);return}
+  if(f.id==='byttPwF'){const a=$('#pw1').value,b2=$('#pw2').value;a_blur();byttPassord(a,b2);return}
   if(f.id==='adminF'){const ep=$('#epost').value.trim(),pw=$('#passord').value;a_blur();adminLogin(ep,pw);return}
   if(f.id==='nyKodeF'){const navn=$('#kodenavn').value.trim(),tlf=tlfNorm($('#kodetlf').value);if(!navn)return;
     if(tlf&&S.koder.some(k=>tlfNorm(k.telefon)===tlf)&&!confirm2(f,'Nummeret er allerede registrert. Trykk «Legg til sjåfør» igjen for å legge til likevel.'))return;
