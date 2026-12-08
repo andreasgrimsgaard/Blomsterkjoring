@@ -8,16 +8,16 @@ Appen i `site/` publiseres automatisk til GitHub Pages hver gang `main` endres. 
 2. Under **Build and deployment → Source** velger du **GitHub Actions**.
 3. Gå til **Actions**, velg **Publiser appen** og trykk **Run workflow**.
 
-Appen ligger da på `https://andreasgrimsgaard.github.io/Blomsterkjoring/`.
+Appen ligger da på `https://andreasgrimsgaard.github.io/Blomsterkjoring/`, og etter steg 2 på `https://blomst.uhg.no/`.
 
 ## 2. Eget domene (5 min + venting på DNS)
 
-Eksempel: `blomster.uraedd.no`.
+Domenet er `blomst.uhg.no`.
 
-1. Hos den som styrer DNS for domenet: lag en **CNAME**-post fra `blomster` til `andreasgrimsgaard.github.io`.
-2. I **Settings → Pages → Custom domain** skriver du `blomster.uraedd.no` og trykker **Save**.
-3. Når sjekken er grønn, krysser du av for **Enforce HTTPS**.
-4. Legg domenet til i Firebase under **Authentication → Settings → Authorized domains** (se steg 3).
+1. Hos den som styrer DNS for domenet: lag en **CNAME**-post fra `blomst` til `andreasgrimsgaard.github.io`.
+2. I **Settings → Pages → Custom domain** skriver du `blomst.uhg.no` og trykker **Save**. Gjør dette først når DNS-posten virker, ellers slutter også github.io-adressen å virke (den sender videre til det nye domenet).
+3. Når sjekken er grønn (kan ta opptil en time), krysser du av for **Enforce HTTPS**.
+4. Legg `blomst.uhg.no` til i Firebase under **Authentication → Settings → Authorized domains** (se steg 3).
 
 ## 3. Felles lagring med Firebase (10 min, gratis)
 
@@ -27,7 +27,7 @@ Eksempel: `blomster.uraedd.no`.
 4. Åpne fanen **Regler**, lim inn innholdet i `firestore.rules` fra repoet og trykk **Publiser**.
 5. Åpne **Prosjektinnstillinger** (tannhjulet) og velg **Dine apper → Web (</>)**. Registrer appen. Firebase Hosting trengs ikke.
 6. Kopier objektet `firebaseConfig` og lim det inn i `site/config.js` som `firebase: { ... }`.
-7. **Authentication → Settings → Authorized domains**: legg til domenet ditt og `andreasgrimsgaard.github.io`.
+7. **Authentication → Settings → Authorized domains**: legg til `blomst.uhg.no` og `andreasgrimsgaard.github.io`.
 
 8. **Authentication → Sign-in method**: slå også på **E-post/passord**.
 
@@ -47,3 +47,7 @@ Flere admins legger du til fra admin-siden under **Administratorer**: skriv navn
 - **SMS:** trykk **Send SMS** på en sjåfør, eller **Send SMS til alle som ikke har fått**. Meldingen åpnes ferdig utfylt i meldingsappen på din telefon, med lenke som logger sjåføren rett inn, koden og en kort instruks. Teksten kan endres under **SMS-teksten**. Appen viser hvem som har fått SMS.
 - **Deaktiver** en kode for å stenge ute alle telefoner som har brukt den.
 - **Fakturagrunnlag:** knappen under Telleverk laster ned en fil som åpnes i Excel. Den har én linje per blomst og totalt, levert og ikke levert nederst.
+
+## Lenker i SMS til sjåførene
+
+Innloggingslenken (`?kode=...`) lages fra adressen admin-siden er åpnet på. Åpne derfor admin-siden på `https://blomst.uhg.no/` før du sender SMS, så får sjåførene lenker til det nye domenet. Lenker som allerede er sendt med github.io-adressen virker fortsatt, fordi GitHub sender dem videre.
