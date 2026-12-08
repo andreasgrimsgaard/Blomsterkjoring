@@ -151,7 +151,7 @@ export default {
     if (!bilde || !MEDIA.has(mediaType)) return svar({ feil: "Mangler bilde" }, 400, h);
     if (bilde.length > MAKS_BASE64) return svar({ feil: "Bildet er for stort" }, 413, h);
 
-    const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 1, timeout: 45_000 });
+    const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 0, timeout: 20_000 });
     try {
       const res = await client.beta.messages.create({
         model: "claude-opus-5-5",
