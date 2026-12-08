@@ -220,7 +220,7 @@ function nyKode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=crypto.getRandomV
 /* Sjåførlenke: ?kode=XXXX-XXXX logger sjåføren rett inn. */
 const adminLenke=(()=>{try{const u=new URL(location.href);if(!u.searchParams.has('admin'))return false;const v=u.searchParams.get('admin')||'',pw=u.searchParams.get('p')||'';u.searchParams.delete('admin');u.searchParams.delete('p');history.replaceState(null,'',u.pathname+u.search+u.hash);return{epost:v,p:pw}}catch{return false}})();
 const lenkeKode=(()=>{try{const u=new URL(location.href),k=normKode(u.searchParams.get('kode'));if(u.searchParams.has('kode')){u.searchParams.delete('kode');history.replaceState(null,'',u.pathname+u.search+u.hash)}return k||null}catch{return null}})();
-const SMS_MAL='Hei {fornavn}! Takk for at du kjører blomster for Urædd Håndball.\n\nÅpne denne lenken på telefonen, så er du logget inn:\n{lenke}\n\nSjåførkoden din er {kode} hvis appen spør etter den.\n\nSlik gjør du:\n1. Trykk «Start ny tur».\n2. Ta bilde av lappen på hver blomst du tar med i bilen.\n3. Trykk «Lag rute» og kjør.\n4. Ved hver dør: trykk «Levert» eller «Ikke hjemme», og skann QR-koden på lappen.';
+const SMS_MAL='Hei {fornavn}! Takk for at du kjører blomster for Urædd Håndball.\n\nÅpne denne lenken på telefonen, så er du logget inn:\n{lenke}\n\nSjåførkoden din er {kode} hvis appen spør etter den.\n\nSlik gjør du:\n1. Trykk «Start ny tur».\n2. Ta bilde av lappen på hver blomst du tar med i bilen.\n3. Trykk «Lag rute» og kjør.\n4. Ved hver dør: trykk «Levert» eller «Ikke levert», og skann QR-koden på lappen.';
 const tlfNorm=t=>{let d=String(t||'').replace(/[^\d+]/g,'');if(d.startsWith('00'))d='+'+d.slice(2);if(/^\d{8}$/.test(d))d='+47'+d;return d.length>=8?d:''};
 const tlfVis=t=>{const d=tlfNorm(t),m=d.match(/^\+47(\d{3})(\d{2})(\d{3})$/);return m?m.slice(1).join(' '):d};
 const appLenke=k=>location.origin+location.pathname.replace(/index\.html$/,'')+'?kode='+visKode(k);
@@ -590,7 +590,7 @@ const KOMMUNER=[[3700,3747,'Skien'],[3748,3749,'Siljan'],[3750,3759,'Drangedal']
 const kommune=pn=>{const n=+pn;return(KOMMUNER.find(([a,b])=>n>=a&&n<=b)||[0,0,'Annet'])[2]};
 const byKommune=(a,b)=>kommune(a.postnr).localeCompare(kommune(b.postnr),'nb')||String(a.postnr||'').localeCompare(String(b.postnr||''))||String(a.adresse||'').localeCompare(String(b.adresse||''),'nb');
 function mittNavn(){return (S.meg?.navn||'').trim()||LS.get('navn','')}
-const stLabel={venter:'',levert:'Levert',ikkehjemme:'Ikke hjemme'};
+const stLabel={venter:'',levert:'Levert',ikkehjemme:'Ikke levert'};
 function strip(list,nextId){return `<div class="strip" aria-hidden="true">${list.map(s=>`<i class="${s.id===nextId?'neste':esc(s.status)}"></i>`).join('')}</div>`}
 function nesteTurNr(navn,id=S.meg?.id||'',utenom=''){const n=String(navn||'').trim().toLowerCase();
   const mine=S.turer.filter(t=>t.id!==utenom&&((id&&t.eier===id)||(n&&String(t.sjafor||'').trim().toLowerCase()===n)));
@@ -653,9 +653,9 @@ function kjorView(t,list){
    <p class="note" style="margin:8px 0 0">${fler?'Når alle stoppene i etappen er registrert, blir den markert som fullført og neste etappe kommer her. ':`Alle ${left.length} stopp i riktig rekkefølge. `}Kjør etter Google Maps, og kom tilbake hit og trykk «Levert» ved hver dør.</p>
    ${fler?`<div class="etpliste">${etp.map(etpRad).join('')}</div>`:''}</div>`:''}
   ${nx?`<div class="next"><div class="note" style="color:#ffd9dc">Neste stopp, nr. ${list.indexOf(nx)+1}</div><div class="big">${esc(nx.navn||'(uten navn)')}</div><div class="adr">${esc(nx.adresse)}, ${esc(nx.postnr)} ${esc(nx.poststed)}</div>${rensMerk(nx.merknad)?`<div>${esc(rensMerk(nx.merknad))}</div>`:''}${nx.telefon?`<div>Tlf ${esc(nx.telefon)}</div>`:''}
-   <div class="row" style="margin-top:14px"><button class="ok grow" data-st="levert" data-id="${esc(nx.id)}">Levert</button><button class="warn grow" data-st="ikkehjemme" data-id="${esc(nx.id)}">Ikke hjemme</button></div>
+   <div class="row" style="margin-top:14px"><button class="ok grow" data-st="levert" data-id="${esc(nx.id)}">Levert</button><button class="warn grow" data-st="ikkehjemme" data-id="${esc(nx.id)}">Ikke levert</button></div>
    <a class="kunher" href="${esc(legUrl([nx]))}" target="_blank" rel="noopener">Veibeskrivelse bare til dette stoppet</a></div>`
-   :`<div class="next"><div class="big">Ferdig!</div><p>Alle stopp er registrert. ${list.length-done?`${list.length-done} var ikke hjemme, se under.`:''}</p></div>`}
+   :`<div class="next"><div class="big">Ferdig!</div><p>Alle stopp er registrert. ${list.length-done?`${list.length-done} ble ikke levert, se under.`:''}</p></div>`}
   <h2>Stoppliste</h2>${fler?etp.map(e=>`<h3 class="etph">Etappe ${e.nr}${e.igjen.length?'':' <span class="chip g">fullført</span>'}</h3>${e.st.map((s,j)=>tagHtml(s,e.fra-1+j,'kjor')).join('')}`).join(''):list.map((s,i)=>tagHtml(s,i,'kjor')).join('')}`}
 function turView(){
   const t=tur();if(!t)return `<p class="mut" style="margin-top:20px">Fant ikke turen. Den kan være slettet.</p><button data-go="home">Til alle turer</button>`;
@@ -678,11 +678,11 @@ function oversiktView(){
     <div class="score" style="font-size:30px">${d}<span class="mut" style="font-size:18px">/${l.length}</span></div></div>
     <div class="bar" style="margin-top:8px"><b style="width:${l.length?d/l.length*100:0}%"></b></div>
     ${strip(l,t.rutet?left[0]?.id:null)}
-    <div class="note">${left.length?`${left.length} igjen${t.rutet&&left[0]?`. Neste: ${esc(left[0].navn)}, ${esc(left[0].adresse)}`:''}`:''}${i?` · <b style="color:var(--amber)">${i} ikke hjemme</b>`:''}</div>
+    <div class="note">${left.length?`${left.length} igjen${t.rutet&&left[0]?`. Neste: ${esc(left[0].navn)}, ${esc(left[0].adresse)}`:''}`:''}${i?` · <b style="color:var(--amber)">${i} ikke levert</b>`:''}</div>
     <button class="small ghost" data-open="${esc(t.id)}" style="margin-top:6px">Åpne turen</button></div>`).join('');
   return `<p class="note" style="margin-top:8px">Oppdateres av seg selv når sjåførene registrerer leveringer. ${turer.filter(x=>x.st==='Kjører'||x.st==='Klar til å kjøre').length} biler ute nå.</p>
   <h2>Status per tur (${turer.length})</h2>${kort||'<p class="mut">Ingen turer ennå.</p>'}
-  ${ih.length?`<h2>Ikke hjemme (${ih.length})</h2><p class="note">Disse må kjøres ut på nytt eller ringes.</p>${ih.map(s=>`${tagHtml(s,0,'liste')}<div class="note" style="margin:-4px 0 8px 40px">Sjåfør: ${esc(turNavn(S.turer.find(t=>t.id===s.tur)||{}))} · ${klokke(s.tid)}</div>`).join('')}`:''}
+  ${ih.length?`<h2>Ikke levert (${ih.length})</h2><p class="note">Disse må kjøres ut på nytt eller ringes.</p>${ih.map(s=>`${tagHtml(s,0,'liste')}<div class="note" style="margin:-4px 0 8px 40px">Sjåfør: ${esc(turNavn(S.turer.find(t=>t.id===s.tur)||{}))} · ${klokke(s.tid)}</div>`).join('')}`:''}
 `}
 function gateView(){
   if(S.gateMode==='admin')return `<h2>Admin</h2><form class="panel" id="adminF"><label for="epost">E-post</label><input id="epost" type="email" autocomplete="username" required value="${esc(S.gateEpost||'')}">
@@ -700,9 +700,9 @@ function telleverk(){
   <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;text-align:center">
    <div><div class="score" style="font-size:clamp(36px,10vw,56px)">${all.length}</div><div class="note">Totalt</div></div>
    <div><div class="score" style="font-size:clamp(36px,10vw,56px);color:var(--green)">${lev}</div><div class="note">Levert</div></div>
-   <div><div class="score" style="font-size:clamp(36px,10vw,56px);color:var(--red)">${all.length-lev}</div><div class="note">Ikke levert</div></div></div>
+   <div><div class="score" style="font-size:clamp(36px,10vw,56px);color:var(--red)">${all.length-lev}</div><div class="note">Gjenstår</div></div></div>
   <div class="bar" style="margin:14px 0 8px"><b style="width:${all.length?lev/all.length*100:0}%"></b></div>
-  <p class="note" style="margin:0">Ikke levert består av ${ih} ikke hjemme og ${ven} som ikke er kjørt ennå.</p>
+  <p class="note" style="margin:0">Gjenstår: ${ih} ikke levert og ${ven} som ikke er kjørt ennå.</p>
   ${(()=>{const reg=all.filter(b=>b.status!=='venter'),uten=reg.filter(b=>!b.qr);return reg.length?`<p class="note" style="margin:8px 0 0"><b>QR skannet hos Bryns:</b> ${reg.length-uten.length} av ${reg.length} registrerte.${uten.length?` <b style="color:var(--red)">${uten.length} mangler skanning:</b> ${uten.slice(0,12).map(b=>esc(b.navn||b.adresse)+' ('+esc(turNavn(S.turer.find(t=>t.id===b.tur)||{sjafor:'?'}))+')').join(', ')}${uten.length>12?' …':''}`:''}</p>`:''})()}
 </div>`}
 function sjaforerView(){
@@ -769,12 +769,12 @@ function rapportView(){
     const x=per[k]??={navn:t.tildelt===false&&!t.eier?'Ikke tildelt':t.sjafor||'Uten navn',turer:0,n:0,d:0,i:0};x.turer++;x.n+=l.length;x.d+=l.filter(s=>s.status==='levert').length;x.i+=l.filter(s=>s.status==='ikkehjemme').length}
   const rader=Object.values(per).sort((a,b)=>b.d-a.d||a.navn.localeCompare(b.navn,'nb'));
   const g={};for(const b of all){const k=b.postnr||'?';(g[k]??={n:0,d:0,i:0,p:b.poststed}).n++;if(b.status==='levert')g[k].d++;if(b.status==='ikkehjemme')g[k].i++}
-  return `<h2>Totalt</h2><div class="panel"><div class="row" style="gap:24px"><div><div class="score">${all.length}</div><div class="note">blomster</div></div><div><div class="score" style="color:var(--green)">${lev}</div><div class="note">levert</div></div><div><div class="score" style="color:var(--amber)">${ih}</div><div class="note">ikke hjemme</div></div><div><div class="score">${all.length-lev-ih}</div><div class="note">ikke kjørt</div></div></div>
+  return `<h2>Totalt</h2><div class="panel"><div class="row" style="gap:24px"><div><div class="score">${all.length}</div><div class="note">blomster</div></div><div><div class="score" style="color:var(--green)">${lev}</div><div class="note">levert</div></div><div><div class="score" style="color:var(--amber)">${ih}</div><div class="note">ikke levert</div></div><div><div class="score">${all.length-lev-ih}</div><div class="note">ikke kjørt</div></div></div>
   <div class="row" style="margin-top:12px"><button data-act="csv" ${all.length?'':'disabled'}>Last ned fakturagrunnlag (Excel/CSV)</button></div></div>
-  <h2>Levert per sjåfør</h2><div class="scroll"><table class="rap"><thead><tr><th>Sjåfør</th><th class="n">Turer</th><th class="n">Blomster</th><th class="n">Levert</th><th class="n">Ikke hjemme</th></tr></thead><tbody>
+  <h2>Levert per sjåfør</h2><div class="scroll"><table class="rap"><thead><tr><th>Sjåfør</th><th class="n">Turer</th><th class="n">Blomster</th><th class="n">Levert</th><th class="n">Ikke levert</th></tr></thead><tbody>
   ${rader.map(x=>`<tr><td>${esc(x.navn)}</td><td class="n">${x.turer}</td><td class="n">${x.n}</td><td class="n">${x.d}</td><td class="n">${x.i}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">Ingen turer ennå.</td></tr>'}
   ${rader.length?`<tr class="kom"><th>Totalt</th><th class="n">${S.turer.length}</th><th class="n">${all.length}</th><th class="n">${lev}</th><th class="n">${ih}</th></tr>`:''}</tbody></table></div>
-  <h2>Per kommune og postnummer</h2><div class="scroll"><table class="rap"><thead><tr><th>Postnr</th><th>Sted</th><th class="n">Totalt</th><th class="n">Levert</th><th class="n">Ikke hjemme</th></tr></thead><tbody>
+  <h2>Per kommune og postnummer</h2><div class="scroll"><table class="rap"><thead><tr><th>Postnr</th><th>Sted</th><th class="n">Totalt</th><th class="n">Levert</th><th class="n">Ikke levert</th></tr></thead><tbody>
   ${(()=>{const km={};for(const [k,v] of Object.entries(g))(km[kommune(k)]??=[]).push([k,v]);
     return Object.keys(km).sort((a,b)=>(a==='Annet')-(b==='Annet')||a.localeCompare(b,'nb')).map(n=>{const r=km[n].sort((a,b)=>a[0].localeCompare(b[0])),sum=f=>r.reduce((x,[,v])=>x+v[f],0);
       return `<tr class="kom"><th colspan="2">${esc(n)}</th><th class="n">${sum('n')}</th><th class="n">${sum('d')}</th><th class="n">${sum('i')}</th></tr>`+r.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v.p)}</td><td class="n">${v.n}</td><td class="n">${v.d}</td><td class="n">${v.i}</td></tr>`).join('')}).join('')})()||'<tr><td colspan="5" class="mut">Ingen blomster registrert ennå.</td></tr>'}</tbody></table></div>`}
@@ -785,11 +785,11 @@ function adminView(){
   const meny=`<nav class="tabs admtabs">${ADMTAB.map(([k,n])=>`<button class="${a===k?'on':''}" data-atab="${k}">${n}</button>`).join('')}</nav>`;
   return meny+(a==='oversikt'?telleverk()+oversiktView():a==='sjaforer'?sjaforerView():a==='admins'?adminerView():rapportView())+(S.demo?'':`<p class="note" style="margin-top:24px"><button class="small ghost" data-act="loggut">Logg ut</button></p>`)}
 function lastNedCsv(){
-  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const st={levert:'Levert',ikkehjemme:'Ikke hjemme',venter:'Ikke kjørt'};
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const st={levert:'Levert',ikkehjemme:'Ikke levert',venter:'Ikke kjørt'};
   const rows=[['Sjåfør','Ordrenr','Mottaker','Adresse','Kommune','Postnr','Poststed','Status','Tidspunkt','QR skannet','QR-kode'].map(q).join(';')];
   for(const b of S.blomster.slice().sort(byKommune))rows.push([turNavn(S.turer.find(t=>t.id===b.tur)||{sjafor:''}),b.ordrenr||'',b.navn,b.adresse,kommune(b.postnr),b.postnr,b.poststed,st[b.status]||b.status,b.tid?new Date(b.tid).toLocaleString('nb-NO'):'',b.status==='venter'?'':b.qr?'Ja':'Nei',b.qr||''].map(q).join(';'));
   const lev=S.blomster.filter(b=>b.status==='levert').length;
-  rows.push('',[q('Totalt'),S.blomster.length].join(';'),[q('Levert'),lev].join(';'),[q('Ikke levert'),S.blomster.length-lev].join(';'));
+  rows.push('',[q('Totalt'),S.blomster.length].join(';'),[q('Levert'),lev].join(';'),[q('Ikke levert'),S.blomster.filter(b=>b.status==='ikkehjemme').length].join(';'),[q('Ikke kjørt'),S.blomster.filter(b=>b.status==='venter').length].join(';'));
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}));
   a.download=`fakturagrunnlag-blomsterkjoring-${new Date().toISOString().slice(0,10)}.csv`;document.body.appendChild(a);a.click();a.remove()}
 function render(){
@@ -822,18 +822,18 @@ function qrVis(html){QR.el.innerHTML=html}
    «Åpne i egen fane» er reserve hvis siden ikke vil laste inni appen. */
 function tilInterflora(s,st,url){url=String(url).trim();qrLukk();
   const el=document.createElement('div');el.className='qrov ifov';document.body.appendChild(el);QR={el,stopp:true};
-  const lbl=st==='levert'?'Levert':'Ikke hjemme';
+  const lbl=st==='levert'?'Levert':'Ikke levert';
   el.innerHTML=`<div class="row" style="gap:8px"><div class="grow"><b>${esc(s.navn||s.adresse||'')}</b><div class="note">${lbl} er registrert i appen. Velg alternativ hos Interflora under, og trykk så «Ferdig».</div></div></div>
    <iframe src="${esc(url)}" title="Interflora" referrerpolicy="no-referrer"></iframe>
    <div class="row" style="gap:8px"><button type="button" class="ok grow" id="ifFerdig">Ferdig, tilbake til ruten</button><a class="btn ghost" id="ifFane" href="${esc(url)}" style="color:#fff;border-color:#888">Egen fane</a></div>`;
   el.querySelector('#ifFerdig').addEventListener('click',()=>{qrLukk();S.retur={id:s.id,tur:s.tur,st,t:Date.now()};render()});
   el.querySelector('#ifFane').addEventListener('click',e=>{e.preventDefault();LS.set('retur',{id:s.id,tur:s.tur,st,t:Date.now()});LS.set('view',{v:'tur',id:s.tur});location.href=url})}
 function returBanner(){const r=S.retur;if(!r)return'';const s=S.blomster.find(x=>x.id===r.id);if(!s)return'';
-  return `<div class="panel" style="margin-top:12px;border-color:var(--green)"><div class="row"><div class="grow"><b>${esc(s.navn||s.adresse)}</b> er registrert som ${r.st==='levert'?'levert':'ikke hjemme'}.<div class="note">Husket du å velge alternativ på Interflora-siden?</div></div>
+  return `<div class="panel" style="margin-top:12px;border-color:var(--green)"><div class="row"><div class="grow"><b>${esc(s.navn||s.adresse)}</b> er registrert som ${r.st==='levert'?'levert':'ikke levert'}.<div class="note">Husket du å velge alternativ på Interflora-siden?</div></div>
   <a class="btn small" href="${esc(String(s.lappQr||s.qr||'').trim())}" data-act="interflora" data-id="${esc(s.id)}">Åpne igjen</a><button class="small ghost" data-act="lukkretur">OK</button></div></div>`}
 function qrFerdigVis(s,st,kode,el){
   if(!el){qrLukk();el=document.createElement('div');el.className='qrov';document.body.appendChild(el);QR={el,stopp:true}}
-  const lbl=st==='levert'?'Levert':'Ikke hjemme';
+  const lbl=st==='levert'?'Levert':'Ikke levert';
       el.innerHTML=`<h3 style="color:#4fc287">QR skannet. ${lbl} er registrert.</h3><div class="note">${esc(s.navn||'')} · ${esc(s.adresse||'')}</div>
       ${erUrl(kode)?`<p class="note">Fullfør registreringen hos Bryns Blomster: åpne lenken og svar «${lbl}».</p><a class="btn ok" href="${esc(kode.trim())}" id="qrBryns">Åpne Bryns-registreringen</a>`:`<p class="note">Kode: ${esc(kode)}</p>`}
       <button type="button" class="pri" id="qrFerdig">Ferdig, neste stopp</button>`;
@@ -841,7 +841,7 @@ function qrFerdigVis(s,st,kode,el){
       el.querySelector('#qrFerdig').addEventListener('click',qrLukk);}
 async function qrSkann(s,st){
   qrLukk();const el=document.createElement('div');el.className='qrov';document.body.appendChild(el);QR={el,stopp:false};
-  const lbl=st==='levert'?'Levert':'Ikke hjemme';
+  const lbl=st==='levert'?'Levert':'Ikke levert';
   const topp=`<h3>Skann QR-koden på blomsten</h3><div class="note">${esc(s.navn||'')} · ${esc(s.adresse||'')}. Status blir «${lbl}». Koden registrerer leveringen hos Bryns Blomster.</div>`;
   const bunn=`<div class="row"><button type="button" class="ghost grow" id="qrUten" style="color:#fff;border-color:#888">Registrer uten skanning</button><button type="button" class="ghost" id="qrAvbryt" style="color:#fff;border-color:#888">Avbryt</button></div>`;
   qrVis(topp+`<div class="ramme"><video playsinline muted autoplay></video></div><p class="note" id="qrMsg">Starter kamera …</p>`+bunn);
