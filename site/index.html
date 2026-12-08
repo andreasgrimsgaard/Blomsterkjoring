@@ -486,6 +486,14 @@ async function qrLagre(s,st,kode){
   const now=new Date().toISOString();
   await guard(S.db.doc('blomster/'+s.id).update(kode?{status:st,tid:s.status===st&&s.tid?s.tid:now,qr:kode,qrTid:now}:{status:st,tid:now,qr:'',qrTid:''}))}
 function qrVis(html){QR.el.innerHTML=html}
+function qrFerdigVis(s,st,kode,el){
+  if(!el){qrLukk();el=document.createElement('div');el.className='qrov';document.body.appendChild(el);QR={el,stopp:true}}
+  const lbl=st==='levert'?'Levert':'Ikke hjemme';
+      el.innerHTML=`<h3 style="color:#4fc287">QR skannet. ${lbl} er registrert.</h3><div class="note">${esc(s.navn||'')} · ${esc(s.adresse||'')}</div>
+      ${erUrl(kode)?`<p class="note">Fullfør registreringen hos Bryns Blomster: åpne lenken og svar «${lbl}».</p><a class="btn ok" href="${esc(kode.trim())}" target="_blank" rel="noopener" id="qrBryns">Åpne Bryns-registreringen</a>`:`<p class="note">Kode: ${esc(kode)}</p>`}
+      <button type="button" class="pri" id="qrFerdig">Ferdig, neste stopp</button>`;
+      el.querySelector('#qrBryns')?.addEventListener('click',()=>setTimeout(qrLukk,300));
+      el.querySelector('#qrFerdig').addEventListener('click',qrLukk);}
 async function qrSkann(s,st){
   qrLukk();const el=document.createElement('div');el.className='qrov';document.body.appendChild(el);QR={el,stopp:false};
   const lbl=st==='levert'?'Levert':'Ikke hjemme';
@@ -516,11 +524,7 @@ async function qrSkann(s,st){
       const m=el.querySelector('#qrMsg');if(m){m.style.color='#f2a33a';m.onclick=()=>{QR.feilOk=kode}}
       setTimeout(tikk,900);return}
     if(kode){navigator.vibrate?.(120);QR.stream?.getTracks().forEach(t=>t.stop());await qrLagre(s,st,kode);
-      qrVis(`<h3 style="color:#4fc287">QR skannet. ${lbl} er registrert.</h3><div class="note">${esc(s.navn||'')} · ${esc(s.adresse||'')}</div>
-      ${erUrl(kode)?`<p class="note">Fullfør registreringen hos Bryns Blomster: åpne lenken og svar «${lbl}».</p><a class="btn ok" href="${esc(kode.trim())}" target="_blank" rel="noopener" id="qrBryns">Åpne Bryns-registreringen</a>`:`<p class="note">Kode: ${esc(kode)}</p>`}
-      <button type="button" class="pri" id="qrFerdig">Ferdig, neste stopp</button>`);
-      el.querySelector('#qrBryns')?.addEventListener('click',()=>setTimeout(qrLukk,300));
-      el.querySelector('#qrFerdig').addEventListener('click',qrLukk);return}
+qrFerdigVis(s,st,kode,el);return}
     setTimeout(tikk,det?150:250)};
   tikk()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')qrLukk()});
@@ -534,6 +538,8 @@ document.addEventListener('click',async e=>{
   if(b.dataset.tab){S.tab=b.dataset.tab;S.edit=null;render();return}
   if(b.dataset.st){const s=S.blomster.find(x=>x.id===b.dataset.id);if(!s)return;
     if(b.dataset.st==='venter'){b.disabled=true;await guard(S.db.doc('blomster/'+s.id).update({status:'venter',tid:'',qr:'',qrTid:''}));return}
+    if(s.lappQr&&erUrl(s.lappQr)){const w=window.open(s.lappQr.trim(),'_blank');if(w)try{w.opener=null}catch{}b.disabled=true;await qrLagre(s,b.dataset.st,s.lappQr);
+      if(!w)qrFerdigVis(s,b.dataset.st,s.lappQr);return}
     qrSkann(s,b.dataset.st);return}
   const act=b.dataset.act,t=tur();
   if(act==='skannqr'){const s=S.blomster.find(x=>x.id===b.dataset.id);if(s)qrSkann(s,s.status);return}
