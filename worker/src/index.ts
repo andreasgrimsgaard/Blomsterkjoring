@@ -7,7 +7,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 
 export interface Env {
-  ANTHROPIC_API_KEY: string; // hemmelighet (GitHub-secret ANTHROPIC_API_KEY, settes av arbeidsflyten)
+  ANTHROPIC_API_KEY: string; // hemmelighet, legges inn i Cloudflare under Settings → Variables and Secrets
   TILLATT_OPPRINNELSE: string; // f.eks. "https://blomst.uhg.no" (kommaseparert ved flere)
   FIREBASE_PROSJEKT: string; // "blomsterkjoring"
   BEGRENSNING: RateLimit; // maks bilder per bruker per minutt (wrangler.toml)

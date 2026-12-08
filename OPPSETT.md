@@ -52,21 +52,21 @@ Claude leser kjørelappene mye sikrere enn telefonen, også i dårlig lys og skj
 3. **Settings → Limits**: sett en månedlig grense for bruk, f.eks. 50 dollar.
 4. **API keys → Create key**: kall den `blomsterkjoring` og kopier nøkkelen (starter med `sk-ant-`). Den vises bare én gang.
 
-**B. Cloudflare**
-1. Gå til <https://dash.cloudflare.com/sign-up> og lag en gratis konto.
-2. Åpne **Workers & Pages** én gang, og velg et navn for `workers.dev`-adressen hvis du blir spurt.
-3. Kopier **Account ID** (står i høyre kolonne på **Workers & Pages**, eller under kontonavnet).
-4. Gå til **My Profile → API Tokens → Create Token**, velg malen **Edit Cloudflare Workers**, velg kontoen din under **Account Resources**, og trykk **Continue to summary → Create Token**. Kopier tokenet.
+**B. Cloudflare (henter koden rett fra GitHub)**
+1. Merge PR-en først, så koden ligger i `main`.
+2. Gå til <https://dash.cloudflare.com> → **Workers & Pages → Create → Import a repository**, og velg repoet `Blomsterkjoring`.
+3. Fyll inn:
+   - **Project name:** `blomst-lapp-leser` (må være akkurat dette)
+   - **Production branch:** `main`
+   - **Root directory** (under Advanced settings): `worker`
+   - **Deploy command:** `npx wrangler deploy` (står ofte der fra før)
+4. Trykk **Create and deploy** og vent til den er ferdig.
+5. Åpne workeren → **Settings → Variables and Secrets → Add**: type **Secret**, navn `ANTHROPIC_API_KEY`, verdi = nøkkelen fra A4. Trykk **Deploy**.
+6. Adressen står øverst på workeren, f.eks. `https://blomst-lapp-leser.ditt-navn.workers.dev`. Lim den inn som `lappLeser` i `site/config.js`.
 
-**C. GitHub**
-1. I repoet: **Settings → Secrets and variables → Actions → New repository secret**. Legg inn tre hemmeligheter:
-   - `ANTHROPIC_API_KEY`: nøkkelen fra A4
-   - `CLOUDFLARE_ACCOUNT_ID`: fra B3
-   - `CLOUDFLARE_API_TOKEN`: fra B4
-2. Gå til **Actions → Publiser lappleseren (Cloudflare) → Run workflow**.
-3. Når den er grønn, står adressen til lappleseren øverst i kjøringen, f.eks. `https://blomst-lapp-leser.ditt-navn.workers.dev`. Lim den inn som `lappLeser` i `site/config.js`.
+Cloudflare publiserer workeren på nytt hver gang `worker/` endres i `main`.
 
-Bytter du API-nøkkel, oppdaterer du hemmeligheten `ANTHROPIC_API_KEY` og kjører arbeidsflyten på nytt. Fjerner du `lappLeser` fra `config.js`, leser telefonen lappene selv igjen.
+Bytter du API-nøkkel, endrer du hemmeligheten `ANTHROPIC_API_KEY` under workerens Settings. Fjerner du `lappLeser` fra `config.js`, leser telefonen lappene selv igjen.
 
 ## Daglig bruk
 
