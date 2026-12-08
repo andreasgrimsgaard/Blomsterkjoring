@@ -99,7 +99,7 @@ th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line)}
 tr.kom th{background:var(--soft);padding-top:10px}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .drop{border:2px dashed var(--line);border-radius:14px;padding:18px;text-align:center;margin:10px 0}
-.rute{margin-top:12px}.etpok{padding:6px 10px}.etph{margin:16px 0 6px;font-size:17px}.rutebtn{width:100%;min-height:64px;font-size:20px}
+.rute{margin-top:12px}.etpok{padding:8px 12px;font-size:14px}.etpliste{display:flex;flex-direction:column;gap:8px;margin-top:10px;align-items:stretch}.etpliste .chip{text-align:center}.etpbtn{width:100%;justify-content:center}.etph{margin:16px 0 6px;font-size:17px}.rutebtn{width:100%;min-height:64px;font-size:20px}
 .next .kunher{display:block;margin-top:12px;color:#ffd9dc;font-size:14px;text-decoration:underline;text-align:center}
 .spin{display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 .busy{font-size:14px;color:var(--red);font-weight:600}
@@ -118,7 +118,7 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS={get(k,d){try{const v=localStorage.getItem('bk_'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('bk_'+k,JSON.stringify(v))}catch{}}};
 const RETUR=(()=>{const r=LS.get('retur',null);return r&&Date.now()-r.t<3600e3?r:null})();
-const S={koder:[],sjaforer:[],admins:[],invitasjoner:[],smsMal:null,smsKo:null,adminMsg:'',role:null,gateMode:'sjafor',db:null,me:null,meg:null,sample:null,turer:[],blomster:[],lager:null,view:LS.get('view',{v:'home'}),tab:RETUR?'kjor':'lapper',retur:RETUR,queue:[],edit:null,confirm:null,loaded:false,slow:false,err:'',adr:null,adrState:'laster',legSize:LS.get('leg',9),adminTab:LS.get('atab','oversikt')};
+const S={koder:[],sjaforer:[],admins:[],invitasjoner:[],smsMal:null,smsKo:null,adminMsg:'',role:null,gateMode:'sjafor',db:null,me:null,meg:null,sample:null,turer:[],blomster:[],lager:null,view:LS.get('view',{v:'home'}),tab:RETUR?'kjor':'lapper',retur:RETUR,queue:[],edit:null,confirm:null,loaded:false,slow:false,err:'',adr:null,adrState:'laster',legSize:9,adminTab:LS.get('atab','oversikt')};
 
 /* ---------- adresseregister (Kartverket) ---------- */
 const norm=s=>String(s||'').toLowerCase().replace(/\s+/g,' ').trim()
@@ -644,19 +644,18 @@ function kjorView(t,list){
   const left=list.filter(s=>s.status==='venter'),done=list.filter(s=>s.status==='levert').length,nx=left[0];
   const etp=[];for(let i=0;i<list.length;i+=S.legSize){const st=list.slice(i,i+S.legSize);etp.push({nr:etp.length+1,st,fra:i+1,til:i+st.length,igjen:st.filter(s=>s.status==='venter')})}
   const naa=etp.find(e=>e.igjen.length),legs=naa?[naa.igjen]:[],fler=etp.length>1;
-  const etpRad=e=>e.igjen.length?(e===naa?'':`<a class="btn small" href="${esc(legUrl(e.igjen))}" target="_blank" rel="noopener">Etappe ${e.nr}: stopp ${e.fra}–${e.til} · ligger klar</a>`)
+  const etpRad=e=>e.igjen.length?(e===naa?'':`<a class="btn etpbtn" href="${esc(legUrl(e.igjen))}" target="_blank" rel="noopener">Etappe ${e.nr} · stopp ${e.fra}–${e.til} · ligger klar</a>`)
     :`<span class="chip g etpok">✓ Etappe ${e.nr} fullført (stopp ${e.fra}–${e.til})</span>`;
   const pm=S.posMsg?.tur===t.id?S.posMsg.msg:null;
   const posInfo=pm?`<div class="panel" style="border-color:var(--amber)"><p style="margin:0">${esc(pm)}</p><button class="small" data-act="route" style="margin-top:8px">Lag rute på nytt</button></div>`:t.start&&!done&&pm===''?`<p class="note" style="margin:8px 0 0">Ruten starter der du står nå.</p>`:'';
   return `${returBanner()}${posInfo}<div class="row" style="align-items:flex-end;margin-top:12px"><div class="score">${done}<span class="mut" style="font-size:24px"> av ${list.length} levert</span></div></div>${strip(list,nx?.id)}
   ${legs.length?`<div class="panel rute">${fler?`<div class="note" style="margin:0 0 6px"><b>Etappe ${naa.nr} av ${etp.length}</b> · stopp ${naa.fra}–${naa.til}${naa.igjen.length<naa.st.length?` · ${naa.igjen.length} igjen`:''}</div>`:''}<a class="btn pri rutebtn" href="${esc(legUrl(legs[0]))}" target="_blank" rel="noopener">${fler?`Start etappe ${naa.nr} i Google Maps`:'Start ruten i Google Maps'}</a>
    <p class="note" style="margin:8px 0 0">${fler?'Når alle stoppene i etappen er registrert, blir den markert som fullført og neste etappe kommer her. ':`Alle ${left.length} stopp i riktig rekkefølge. `}Kjør etter Google Maps, og kom tilbake hit og trykk «Levert» ved hver dør.</p>
-   ${fler?`<div class="row" style="margin-top:8px">${etp.map(etpRad).join('')}</div>`:''}</div>`:''}
+   ${fler?`<div class="etpliste">${etp.map(etpRad).join('')}</div>`:''}</div>`:''}
   ${nx?`<div class="next"><div class="note" style="color:#ffd9dc">Neste stopp, nr. ${list.indexOf(nx)+1}</div><div class="big">${esc(nx.navn||'(uten navn)')}</div><div class="adr">${esc(nx.adresse)}, ${esc(nx.postnr)} ${esc(nx.poststed)}</div>${rensMerk(nx.merknad)?`<div>${esc(rensMerk(nx.merknad))}</div>`:''}${nx.telefon?`<div>Tlf ${esc(nx.telefon)}</div>`:''}
    <div class="row" style="margin-top:14px"><button class="ok grow" data-st="levert" data-id="${esc(nx.id)}">Levert</button><button class="warn grow" data-st="ikkehjemme" data-id="${esc(nx.id)}">Ikke hjemme</button></div>
    <a class="kunher" href="${esc(legUrl([nx]))}" target="_blank" rel="noopener">Veibeskrivelse bare til dette stoppet</a></div>`
    :`<div class="next"><div class="big">Ferdig!</div><p>Alle stopp er registrert. ${list.length-done?`${list.length-done} var ikke hjemme, se under.`:''}</p></div>`}
-  ${legs.length?`<p class="note">Google Maps tar maks ${S.legSize} stopp om gangen, så lange ruter deles i etapper. Åpner ikke ruten seg riktig? <button class="small ghost" data-act="leg">Bruk ${S.legSize===9?3:9} stopp per etappe</button></p>`:''}
   <h2>Stoppliste</h2>${fler?etp.map(e=>`<h3 class="etph">Etappe ${e.nr}${e.igjen.length?'':' <span class="chip g">fullført</span>'}</h3>${e.st.map((s,j)=>tagHtml(s,e.fra-1+j,'kjor')).join('')}`).join(''):list.map((s,i)=>tagHtml(s,i,'kjor')).join('')}`}
 function turView(){
   const t=tur();if(!t)return `<p class="mut" style="margin-top:20px">Fant ikke turen. Den kan være slettet.</p><button data-go="home">Til alle turer</button>`;
@@ -935,7 +934,6 @@ document.addEventListener('click',async e=>{
   if(act==='del'){S.edit=null;S.confirm=null;await guard(S.db.doc('blomster/'+b.dataset.id).delete());render()}
   if(act==='asktur'){S.confirm='tur';render()}
   if(act==='deltur'&&t){const ids=stopsOf(t.id).map(s=>s.id);go({v:'home'});for(const id of ids)await guard(S.db.doc('blomster/'+id).delete());await guard(S.db.doc('turer/'+t.id).delete())}
-  if(act==='leg'){S.legSize=S.legSize===9?3:9;LS.set('leg',S.legSize);render()}
   if(act==='route'&&t){b.disabled=true;b.textContent='Henter posisjonen din …';
     const list=stopsOf(t.id);const pos=await hentPosisjon();let start=null,msg='';
     if(pos.ok){const pts=list.filter(s=>s.lat!=null);const naer=pts.length?Math.min(...pts.map(s=>km(pos,s))):0;
