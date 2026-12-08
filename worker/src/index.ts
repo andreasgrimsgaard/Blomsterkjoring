@@ -26,12 +26,14 @@ export type Lapp = {
   postnr: string;
   poststed: string;
   telefon: string;
+  dor: string;
+  nabo: string;
   dor_nabo: string;
   levinfo: string;
   usikker: boolean;
 };
 
-const FELT = ["ordrenr", "mottaker", "bedrift", "co", "adresse", "postnr", "poststed", "telefon", "dor_nabo", "levinfo"] as const;
+const FELT = ["ordrenr", "mottaker", "bedrift", "co", "adresse", "postnr", "poststed", "telefon", "dor", "nabo", "dor_nabo", "levinfo"] as const;
 
 const SCHEMA = {
   type: "object",
@@ -66,7 +68,9 @@ Lag én post per kjørelapp du ser, med disse feltene fra mottakerdelen:
 - postnr: de fire sifrene i «Postnr/sted»
 - poststed: stedsnavnet i «Postnr/sted»
 - telefon: mottakerens telefonnummer, bare sifre og eventuell +
-- dor_nabo: linjen med «Dør» og «Nabo» slik den står, for eksempel «Dør: Ja Nabo: Nei», ellers tom
+- dor: om blomsten kan leveres på døra uten at noen er hjemme («Dør» eller «Levering på dør»): «Ja» eller «Nei». Står både JA og NEI, velg det som er krysset av, ringet rundt eller understreket. Tom hvis det ikke står eller ikke kan avgjøres
+- nabo: om blomsten kan leveres til en nabo («Nabo» eller «Levering til nabo»): «Ja» eller «Nei», på samme måte som dor
+- dor_nabo: hele linjen eller linjene om dør og nabo slik de står på lappen, ellers tom
 - levinfo: teksten etter «Lev.info» (beskjed om leveringen), ellers tom
 - usikker: true hvis noe av mottaker, adresse eller postnr var vanskelig å lese eller kan være feil, ellers false
 
