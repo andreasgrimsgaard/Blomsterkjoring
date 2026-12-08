@@ -38,11 +38,12 @@ Eksempel: `blomster.uraedd.no`.
 3. **Firestore Database → Data → Start collection**: kall samlingen `admins`. Lim inn UID-en som **Document ID**, og legg til feltet `navn` med navnet til admin. Lagre.
 4. Lim inn reglene fra `firestore.rules` på nytt under **Regler**, og trykk **Publiser**.
 
-Flere admins legges til på samme måte.
+Flere admins legger du til fra admin-siden under **Administratorer**: skriv navn og e-post, så får den nye en e-post med lenke for å velge passord. Der kan du også fjerne admins og sende ny passord-e-post. Husk å publisere `firestore.rules` på nytt når reglene endres.
 
 ## Daglig bruk
 
 - **Admin** åpner appen, trykker **Logg inn som admin** og logger inn med e-post og passord. Øverst på forsiden ligger **Admin og lageroversikt** med telleverket, sjåførkodene og status for alle sjåførene.
-- **Sjåførkoder** lager du under Admin. Skriv hvem eller hvilken bil koden er til, og trykk **Lag ny kode**. Sjåføren skriver koden inn første gang, og telefonen husker den.
+- **Sjåførlisten** ligger under Admin. Legg inn navn og mobil (én og én, eller mange på en gang), og hver sjåfør får sin egen kode.
+- **SMS:** trykk **Send SMS** på en sjåfør, eller **Send SMS til alle som ikke har fått**. Meldingen åpnes ferdig utfylt i meldingsappen på din telefon, med lenke som logger sjåføren rett inn, koden og en kort instruks. Teksten kan endres under **SMS-teksten**. Appen viser hvem som har fått SMS.
 - **Deaktiver** en kode for å stenge ute alle telefoner som har brukt den.
 - **Fakturagrunnlag:** knappen under Telleverk laster ned en fil som åpnes i Excel. Den har én linje per blomst og totalt, levert og ikke levert nederst.

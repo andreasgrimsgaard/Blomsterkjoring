@@ -2,9 +2,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function innlogget() { return request.auth != null; }
-    // Admin: e-post/passord-bruker som har et dokument admins/{uid} (legges inn for hånd i konsollen).
+    // Admin: e-post/passord-bruker som har et aktivt dokument admins/{uid}.
+    // Den første legges inn for hånd i konsollen, flere kan legges til fra admin-siden.
     function erAdmin() {
-      return innlogget() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      return innlogget()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('aktiv', true) != false;
     }
     // Sjåfør: har registrert en kode som finnes og er aktiv.
     function erSjafor() {
@@ -13,10 +16,15 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/koder/$(get(/databases/$(database)/documents/sjaforer/$(request.auth.uid)).data.kode)).data.aktiv == true;
     }
 
+    // Admins kan se, legge til og fjerne (aktiv: false) andre admins, men ikke fjerne seg selv.
     match /admins/{uid} {
-      allow get: if innlogget() && request.auth.uid == uid;
+      allow get: if (innlogget() && request.auth.uid == uid) || erAdmin();
+      allow list, create: if erAdmin();
+      allow update: if erAdmin()
+        && (uid != request.auth.uid || request.resource.data.get('aktiv', true) != false);
+      allow delete: if erAdmin() && uid != request.auth.uid;
     }
-    // Kodene er dokument-id-er. Sjåfører kan slå opp én kode, men ikke liste dem.
+    // Kodene er dokument-id-er (navn, telefon, aktiv, smsSendt). Sjåfører kan slå opp én kode, men ikke liste dem.
     match /koder/{kode} {
       allow get: if innlogget();
       allow list, create, update, delete: if erAdmin();
@@ -28,7 +36,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['kode', 'tid'])
         && exists(/databases/$(database)/documents/koder/$(request.resource.data.kode));
     }
-    // Turer, blomster og innstillinger.
+    // Turer, blomster og innstillinger (også SMS-teksten).
     match /data/{rest=**} {
       allow read, write: if erAdmin() || erSjafor();
     }
