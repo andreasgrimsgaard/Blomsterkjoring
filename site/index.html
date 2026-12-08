@@ -578,24 +578,31 @@ async function addStop(turId,r){
 
 /* ---------- visninger ---------- */
 const rensMerk=m=>String(m||'').replace(/^[\s\-–.;:,]+/,'');
-const turNavn=t=>(t.sjafor||'Uten navn')+(t.turNr?' · Tur '+t.turNr:'');
+const turNavn=t=>!t.sjafor&&!t.eier&&t.tildelt===false?'Ikke tildelt sjåfør':(t.sjafor||'Uten navn')+(t.turNr?' · Tur '+t.turNr:'');
 const KOMMUNER=[[3700,3747,'Skien'],[3748,3749,'Siljan'],[3750,3759,'Drangedal'],[3760,3799,'Kragerø'],[3900,3950,'Porsgrunn'],[3951,3979,'Bamble']];
 const kommune=pn=>{const n=+pn;return(KOMMUNER.find(([a,b])=>n>=a&&n<=b)||[0,0,'Annet'])[2]};
 const byKommune=(a,b)=>kommune(a.postnr).localeCompare(kommune(b.postnr),'nb')||String(a.postnr||'').localeCompare(String(b.postnr||''))||String(a.adresse||'').localeCompare(String(b.adresse||''),'nb');
 function mittNavn(){return (S.meg?.navn||'').trim()||LS.get('navn','')}
 const stLabel={venter:'',levert:'Levert',ikkehjemme:'Ikke hjemme'};
 function strip(list,nextId){return `<div class="strip" aria-hidden="true">${list.map(s=>`<i class="${s.id===nextId?'neste':esc(s.status)}"></i>`).join('')}</div>`}
-function nesteTurNr(navn){const id=S.meg?.id||'';const n=String(navn||'').trim().toLowerCase();
-  const mine=S.turer.filter(t=>(id&&t.eier===id)||String(t.sjafor||'').trim().toLowerCase()===n);
+function nesteTurNr(navn,id=S.meg?.id||'',utenom=''){const n=String(navn||'').trim().toLowerCase();
+  const mine=S.turer.filter(t=>t.id!==utenom&&((id&&t.eier===id)||(n&&String(t.sjafor||'').trim().toLowerCase()===n)));
   return Math.max(mine.length,mine.reduce((m,t)=>Math.max(m,+t.turNr||0),0))+1}
+function sjaforValg(){const meg=mittNavn();const k=S.koder.filter(x=>x.aktiv!==false&&x.navn).sort((a,b)=>a.navn.localeCompare(b.navn,'nb'));
+  return [{v:'meg',navn:meg?`Meg selv (${meg})`:'Meg selv'},...k.map(x=>({v:'k:'+x.id,navn:x.navn})),{v:'ingen',navn:'Ikke tildelt ennå (velges senere)'}]}
+function valgTilSjafor(v){if(v==='ingen')return{sjafor:'',eier:'',tildelt:false};
+  if(v&&v.startsWith('k:')){const k=S.koder.find(x=>x.id===v.slice(2));if(k)return{sjafor:k.navn,eier:k.id,tildelt:true}}
+  return{sjafor:mittNavn(),eier:S.meg?.id||'',tildelt:true}}
+function tildelSelect(id,valgt){return `<select id="${id}">${sjaforValg().map(o=>`<option value="${esc(o.v)}" ${o.v===valgt?'selected':''}>${esc(o.navn)}</option>`).join('')}</select>`}
 function homeView(){
   const mine=mittNavn(),fast=!!(S.meg?.navn||'').trim();
-  const rows=S.turer.slice().sort((a,b)=>String(b.opprettet).localeCompare(String(a.opprettet))).map(t=>{const l=stopsOf(t.id),d=l.filter(s=>s.status==='levert').length;
-    return `<button class="tour panel" data-open="${esc(t.id)}"><div class="row"><div class="grow"><h3>${esc(turNavn(t))}</h3><div class="note">${l.length} blomster${t.eier&&t.eier===S.me?' · din tur':''}</div></div><div class="score" style="font-size:30px">${d}<span class="mut" style="font-size:18px">/${l.length}</span></div></div><div class="bar" style="margin-top:8px"><b style="width:${l.length?d/l.length*100:0}%"></b></div></button>`}).join('');
+  const minId=S.meg?.id||'',erMin=t=>!!minId&&t.eier===minId;
+  const rows=S.turer.slice().sort((a,b)=>(S.role!=='admin'?erMin(b)-erMin(a):0)||String(b.opprettet).localeCompare(String(a.opprettet))).map(t=>{const l=stopsOf(t.id),d=l.filter(s=>s.status==='levert').length;
+    return `<button class="tour panel" data-open="${esc(t.id)}"><div class="row"><div class="grow"><h3>${esc(turNavn(t))}</h3><div class="note">${erMin(t)&&!t.rutet&&t.av&&t.av!==minId?'<span class="chip g">Klargjort til deg</span> ':''}${l.length} blomster${erMin(t)?' · din tur':''}</div></div><div class="score" style="font-size:30px">${d}<span class="mut" style="font-size:18px">/${l.length}</span></div></div><div class="bar" style="margin-top:8px"><b style="width:${l.length?d/l.length*100:0}%"></b></div></button>`}).join('');
   const all=S.blomster.length,done=S.blomster.filter(b=>b.status==='levert').length;
   return `${S.role==='admin'?`<button class="btn tour panel" data-go="admin" style="margin-top:16px"><div class="row"><div class="grow"><h3>Admin og lageroversikt</h3><div class="note">Telleverk, sjåfører og SMS, status og administratorer</div></div><span class="big" style="font-size:28px">${S.blomster.filter(b=>b.status==='levert').length}<span class="mut" style="font-size:18px">/${S.blomster.length}</span></span></div></button>`:''}
   <h2>Ny tur</h2>
-  <form class="panel" id="nyTur">${fast?`<p style="margin:0 0 4px">Sjåfør: <b>${esc(mine)}</b></p><p class="note" style="margin:0">Turen får navnet <b>${esc(mine)} · Tur ${nesteTurNr(mine)}</b>.</p>`:`<label for="sjafor">Sjåfør</label><input id="sjafor" required value="${esc(mine)}" placeholder="Navnet ditt" autocomplete="name">`}<div class="row" style="margin-top:12px"><button class="pri">Start ny tur</button><span class="note">Deretter tar du bilde av lappene.</span></div></form>
+  <form class="panel" id="nyTur">${S.role==='admin'&&!S.demo?`<label for="tildel">Sjåfør</label>${tildelSelect('tildel','meg')}<p class="note" style="margin:6px 0 0">Klargjør turen for en sjåfør: ta bilde av lappene nå, så ligger turen klar når sjåføren logger inn. Sjåføren trykker «Lag rute» når turen starter, så starter ruten der sjåføren står.</p>`:fast?`<p style="margin:0 0 4px">Sjåfør: <b>${esc(mine)}</b></p><p class="note" style="margin:0">Turen får navnet <b>${esc(mine)} · Tur ${nesteTurNr(mine)}</b>.</p>`:`<label for="sjafor">Sjåfør</label><input id="sjafor" required value="${esc(mine)}" placeholder="Navnet ditt" autocomplete="name">`}<div class="row" style="margin-top:12px"><button class="pri">Start ny tur</button><span class="note">Deretter tar du bilde av lappene.</span></div></form>
   <h2>Turer</h2>${rows||'<p class="mut">Ingen turer ennå. Start den første over.</p>'}
   ${all?`<p class="note">Totalt ${done} av ${all} blomster levert. </p>`:''}
   ${S.demo?`<p class="note"><b>Demomodus:</b> turene lagres bare på denne telefonen til felles lagring er satt opp.</p>`:''}
@@ -649,6 +656,7 @@ function turView(){
   const list=ordered(t.id);
   return `<div class="row" style="margin-top:18px"><div class="grow"><h2 style="margin:0">${esc(turNavn(t))}</h2></div>
    ${S.confirm==='tur'?`<button class="small warn" data-act="deltur">Slett turen og ${list.length} lapper</button><button class="small ghost" data-act="cancel">Nei</button>`:`<button class="small ghost" data-act="asktur">Slett tur</button>`}</div>
+  ${S.role==='admin'&&!S.demo?`<div class="row" style="margin-top:8px;align-items:center"><label for="omtildel" style="margin:0">Sjåfør</label><div class="grow">${tildelSelect('omtildel',t.tildelt===false&&!t.eier?'ingen':t.eier&&t.eier===S.meg?.id?'meg':t.eier?'k:'+t.eier:'meg')}</div></div>`:''}
   <div class="tabs"><button class="${S.tab==='lapper'?'on':''}" data-tab="lapper">1. Lapper</button><button class="${S.tab==='kjor'?'on':''}" data-tab="kjor">2. Kjør</button></div>
   ${S.tab==='lapper'?lapperView(t,list):kjorView(t,list)}`}
 const siden=iso=>{if(!iso)return'';const m=Math.round((Date.now()-new Date(iso))/60000);return m<1?'nå nettopp':m<60?`${m} min siden`:`${Math.floor(m/60)} t ${m%60} min siden`};
@@ -921,7 +929,9 @@ document.addEventListener('click',async e=>{
     for(let i=0;i<r.length;i++)if(r[i].rek!==i)await guard(S.db.doc('blomster/'+r[i].id).update({rek:i}));
     await guard(S.db.doc('turer/'+t.id).update({rutet:true,start:start?{lat:start.lat,lon:start.lon,tid:new Date().toISOString()}:null}));S.tab='kjor';render()}
 });
-document.addEventListener('change',e=>{if(e.target.id==='cam'||e.target.id==='pick'){const f=[...e.target.files];e.target.value='';if(f.length)readPhotos(f)}});
+document.addEventListener('change',async e=>{if(e.target.id==='cam'||e.target.id==='pick'){const f=[...e.target.files];e.target.value='';if(f.length)readPhotos(f)}
+  if(e.target.id==='omtildel'){const t=tur();if(!t)return;const v=valgTilSjafor(e.target.value);e.target.blur();
+    await guard(S.db.doc('turer/'+t.id).update({...v,turNr:v.tildelt?nesteTurNr(v.sjafor,v.eier,t.id):null}));render()}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
   if(f.id==='kodeF'){const k=$('#kode').value;a_blur();driverLogin(k);return}
   if(f.id==='byttPwF'){const a=$('#pw1').value,b2=$('#pw2').value;a_blur();byttPassord(a,b2);return}
@@ -941,8 +951,8 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     const a=smsListe('admin').find(x=>x.id===id);const upd={navn,telefon:tlf};if(a&&tlfNorm(a.telefon)!==tlf)upd.smsSendt='';
     await guard(smsRef('admin',id).update(upd));render();return}
   if(f.id==='nyAdminF'){const n=$('#adm_navn').value.trim(),ep=$('#adm_epost').value,tl=$('#adm_tlf').value;a_blur();await nyAdmin(n,ep,tl);if(!/^Klarte|^Ugyldig|^Det finnes|^Fikk/.test(S.adminMsg)){const a=$('#adm_navn'),e2=$('#adm_epost');if(a)a.value='';if(e2)e2.value=''}return}
-  if(f.id==='nyTur'){const sj=($('#sjafor')?.value??mittNavn()).trim();if(!sj)return;LS.set('navn',sj);
-    const ref=S.db.collection('turer').doc();await guard(ref.set({sjafor:sj,turNr:nesteTurNr(sj),eier:S.meg?.id||'',rutet:false,opprettet:new Date().toISOString()}));
+  if(f.id==='nyTur'){let v;if($('#tildel'))v=valgTilSjafor($('#tildel').value);else{const sj=($('#sjafor')?.value??mittNavn()).trim();if(!sj)return;LS.set('navn',sj);v={sjafor:sj,eier:S.meg?.id||'',tildelt:true}}
+    const ref=S.db.collection('turer').doc();await guard(ref.set({...v,turNr:v.tildelt?nesteTurNr(v.sjafor,v.eier):null,av:S.meg?.id||'',rutet:false,opprettet:new Date().toISOString()}));
     a_blur();go({v:'tur',id:ref.id});S.tab='lapper';render()}
   if(f.id==='editF'){const t=tur();if(!t)return;const r={navn:$('#e_navn').value,adresse:$('#e_adr').value,postnr:$('#e_pnr').value,poststed:$('#e_sted').value,telefon:$('#e_tlf').value,merknad:$('#e_mrk').value};
     const id=f.dataset.id;a_blur();S.edit=null;
