@@ -20,7 +20,7 @@ Sjåføren tar bilde av merkelappene på blomstene. Appen leser navn og adresse,
 1. **Ny tur:** sjåføren skriver inn navnet sitt og eventuelt området.
 2. **Lapper:** sjåføren tar bilde av lappene. Kjørelappene fra Interflora/Bryns leses etter feltnavnene (Mottaker, Adresse, Postnr/sted, Telefon, Dør/Nabo, Lev.info), og blokken «Utfører» (butikken) hoppes over. QR-koden på lappen gir ordrenummeret, så samme lapp ikke legges inn to ganger. Alt kan rettes eller skrives inn for hånd.
 3. **Adresseoppslag:** adressen slås opp i `adresser.txt`. Søket tåler vanlige forkortelser som «gt.» og «vn.», og små skrivefeil. Finnes ikke gaten, velges den gaten med samme postnummer som ligner mest og har husnummeret, merket «sjekk gatenavnet».
-4. **Rute:** appen finner nærmeste stopp først og forbedrer rekkefølgen med 2-opt. Ruten starter ved lageret hvis det er satt.
+4. **Rute:** appen finner nærmeste stopp først og forbedrer rekkefølgen med 2-opt. Når sjåføren trykker «Lag rute», henter appen posisjonen til telefonen og starter ruten der. Får den ikke posisjonen (eller sjåføren er over 60 km unna), starter ruten ved stoppet som gir kortest kjøring.
 5. **Kjør:** appen viser neste stopp med knappene «Naviger hit», «Levert» og «Ikke hjemme». Hele ruten kan åpnes i Google Maps i etapper på 9 stopp, eller 3 stopp hvis telefonen ikke klarer 9.
    Når sjåføren trykker «Levert» eller «Ikke hjemme», åpnes kameraet for å skanne QR-koden på blomsten. Koden lagres på blomsten, og hvis den er en lenke, kan sjåføren åpne Bryns Blomsters registrering med ett trykk. Admin ser hvor mange som er skannet, og hvilke som mangler.
 6. **Oversikt:** appen viser leverte blomster per postnummer og en liste over dem som ikke var hjemme.
@@ -33,7 +33,7 @@ Versjonen i `site/` krever ingen Claude-konto for sjåførene. Lagring skjer i F
 
 Versjonen i `app/` kjører som en artifact i claude.ai og bruker plattformens egne funksjoner:
 
-- `db`: felles lagring. Samlingene er `turer` og `blomster`, og dokumentet `innstillinger/lager` holder adressen til lageret.
+- `db`: felles lagring. Samlingene er `turer` og `blomster`. Startpunktet for ruten lagres på turen (`start`).
 - `sample` med bilder: Claude leser lappene, og det går av kvoten til den som bruker appen.
 - `user`: kobler en tur til den som opprettet den.
 

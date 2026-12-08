@@ -149,6 +149,11 @@ function geocode(adresse,postnr){
 function levFull(a,b){const d=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return d[b.length]}
 
 /* ---------- rute ---------- */
+function hentPosisjon(){return new Promise(res=>{
+  if(!navigator.geolocation)return res({ok:false,feil:'Telefonen gir ikke tilgang til posisjon.'});
+  navigator.geolocation.getCurrentPosition(p=>res({ok:true,lat:p.coords.latitude,lon:p.coords.longitude}),
+    e=>res({ok:false,feil:e.code===1?'Appen fikk ikke lov til å bruke posisjonen din. Tillat posisjon for nettsiden i nettleseren og trykk «Lag rute på nytt».':'Fant ikke posisjonen din akkurat nå.'}),
+    {enableHighAccuracy:true,timeout:12000,maximumAge:60000})})}
 const km=(a,b)=>{const x=(b.lon-a.lon)*Math.cos((a.lat+b.lat)*Math.PI/360)*111.32,y=(b.lat-a.lat)*110.57;return Math.hypot(x,y)};
 function plan(stops,start){
   const pts=stops.filter(s=>s.lat!=null),rest=stops.filter(s=>s.lat==null).sort(byAdr);
@@ -289,7 +294,6 @@ function start(db){
   const fail=e=>{clearTimeout(t0);S.err='Mistet kontakt med databasen ('+(e?.code||e?.message||'feil')+'). Last siden på nytt.';render()};
   db.collection('turer').onSnapshot(s=>{S.turer=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache){clearTimeout(t0);S.slow=false}S.loaded=true;render()},fail);
   db.collection('blomster').onSnapshot(s=>{S.blomster=s.docs.map(d=>({id:d.id,...d.data()}));render()},fail);
-  db.doc('innstillinger/lager').onSnapshot(s=>{S.lager=s.exists?s.data():null;render()},()=>{});
   if(S.role==='admin'){
     db.top('koder').onSnapshot(s=>{S.koder=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
     db.top('sjaforer').onSnapshot(s=>{S.sjaforer=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
@@ -485,8 +489,6 @@ function homeView(){
   <form class="panel" id="nyTur">${fast?`<p style="margin:0 0 4px">Sjåfør: <b>${esc(mine)}</b></p><p class="note" style="margin:0">Turen får navnet <b>${esc(mine)} · Tur ${nesteTurNr(mine)}</b>.</p>`:`<label for="sjafor">Sjåfør</label><input id="sjafor" required value="${esc(mine)}" placeholder="Navnet ditt" autocomplete="name">`}<div class="row" style="margin-top:12px"><button class="pri">Start ny tur</button><span class="note">Deretter tar du bilde av lappene.</span></div></form>
   <h2>Turer</h2>${rows||'<p class="mut">Ingen turer ennå. Start den første over.</p>'}
   ${all?`<p class="note">Totalt ${done} av ${all} blomster levert. </p>`:''}
-  <details class="panel"><summary><b>Startsted (lageret)</b> ${S.lager?.adresse?'· '+esc(S.lager.adresse):'· ikke satt'}</summary>
-  <form id="lagerF"><label for="lagerAdr">Adresse til lageret, brukes som start på alle ruter</label><div class="row"><input id="lagerAdr" class="grow" style="width:auto" value="${esc(S.lager?.adresse||'')}" placeholder="Gate 1, 3900 Porsgrunn"><button>Lagre</button></div><p class="note" id="lagerMsg"></p></form></details>
   ${S.demo?`<p class="note"><b>Demomodus:</b> turene lagres bare på denne telefonen til felles lagring er satt opp.</p>`:''}
   ${!S.demo?`<p class="note"><button class="small ghost" data-act="loggut">Logg ut</button></p>`:''}
   <p class="note">Adresseregister: ${S.adrState==='ok'?'Porsgrunn, Skien, Bamble, Siljan og Kragerø lastet':S.adrState==='laster'?'laster …':'ikke tilgjengelig, ruten sorteres på postnummer og gate'}.</p>`}
@@ -511,6 +513,7 @@ function lapperView(t,list){
   ${S.queue.map(q=>`<div class="${q.bad?'err':'busy'}" style="font-size:15px;margin:6px 0">${q.done?'':'<span class="spin"></span>'}Bilde ${esc(q.nr)}: ${esc(q.state==='venter'?'venter …':q.state==='leser'?'leser lappen … (første gang tar det litt tid)':q.state)}</div>`).join('')}
   ${S.edit?editForm(S.edit==='ny'?null:list.find(s=>s.id===S.edit)):''}
   <div class="row" style="margin:16px 0 4px"><h2 class="grow" style="margin:0">${list.length} blomster i bilen</h2><button class="pri" data-act="route" ${list.length?'':'disabled'}>${t.rutet?'Lag ruten på nytt':'Lag rute'}</button></div>
+  ${list.length?`<p class="note" style="margin-top:0">Ruten starter der du står. Telefonen spør om lov til å bruke posisjonen din.</p>`:''}
   ${missing?`<p class="note">${missing} adresse${missing>1?'r':''} ble ikke funnet i registeret. Rett dem, ellers legges de sist i ruten.</p>`:''}
   ${list.map((s,i)=>tagHtml(s,i,'lapper')).join('')||'<p class="mut">Ingen lapper ennå.</p>'}`}
 function kjorView(t,list){
@@ -520,7 +523,9 @@ function kjorView(t,list){
   const naa=etp.find(e=>e.igjen.length),legs=naa?[naa.igjen]:[],fler=etp.length>1;
   const etpRad=e=>e.igjen.length?(e===naa?'':`<a class="btn small" href="${esc(legUrl(e.igjen))}" target="_blank" rel="noopener">Etappe ${e.nr}: stopp ${e.fra}–${e.til} · ligger klar</a>`)
     :`<span class="chip g etpok">✓ Etappe ${e.nr} fullført (stopp ${e.fra}–${e.til})</span>`;
-  return `${returBanner()}<div class="row" style="align-items:flex-end;margin-top:12px"><div class="score">${done}<span class="mut" style="font-size:24px"> av ${list.length} levert</span></div></div>${strip(list,nx?.id)}
+  const pm=S.posMsg?.tur===t.id?S.posMsg.msg:null;
+  const posInfo=pm?`<div class="panel" style="border-color:var(--amber)"><p style="margin:0">${esc(pm)}</p><button class="small" data-act="route" style="margin-top:8px">Lag rute på nytt</button></div>`:t.start&&!done&&pm===''?`<p class="note" style="margin:8px 0 0">Ruten starter der du står nå.</p>`:'';
+  return `${returBanner()}${posInfo}<div class="row" style="align-items:flex-end;margin-top:12px"><div class="score">${done}<span class="mut" style="font-size:24px"> av ${list.length} levert</span></div></div>${strip(list,nx?.id)}
   ${legs.length?`<div class="panel rute">${fler?`<div class="note" style="margin:0 0 6px"><b>Etappe ${naa.nr} av ${etp.length}</b> · stopp ${naa.fra}–${naa.til}${naa.igjen.length<naa.st.length?` · ${naa.igjen.length} igjen`:''}</div>`:''}<a class="btn pri rutebtn" href="${esc(legUrl(legs[0]))}" target="_blank" rel="noopener">${fler?`Start etappe ${naa.nr} i Google Maps`:'Start ruten i Google Maps'}</a>
    <p class="note" style="margin:8px 0 0">${fler?'Når alle stoppene i etappen er registrert, blir den markert som fullført og neste etappe kommer her. ':`Alle ${left.length} stopp i riktig rekkefølge. `}Kjør etter Google Maps, og kom tilbake hit og trykk «Levert» ved hver dør.</p>
    ${fler?`<div class="row" style="margin-top:8px">${etp.map(etpRad).join('')}</div>`:''}</div>`:''}
@@ -785,11 +790,15 @@ document.addEventListener('click',async e=>{
   if(act==='asktur'){S.confirm='tur';render()}
   if(act==='deltur'&&t){const ids=stopsOf(t.id).map(s=>s.id);go({v:'home'});for(const id of ids)await guard(S.db.doc('blomster/'+id).delete());await guard(S.db.doc('turer/'+t.id).delete())}
   if(act==='leg'){S.legSize=S.legSize===9?3:9;LS.set('leg',S.legSize);render()}
-  if(act==='route'&&t){b.disabled=true;b.textContent='Beregner …';
-    const list=stopsOf(t.id);const start=S.lager?.lat!=null?{lat:S.lager.lat,lon:S.lager.lon}:null;
-    const r=plan(list,start);
+  if(act==='route'&&t){b.disabled=true;b.textContent='Henter posisjonen din …';
+    const list=stopsOf(t.id);const pos=await hentPosisjon();let start=null,msg='';
+    if(pos.ok){const pts=list.filter(s=>s.lat!=null);const naer=pts.length?Math.min(...pts.map(s=>km(pos,s))):0;
+      if(naer>60)msg=`Du er ${Math.round(naer)} km fra nærmeste stopp, så ruten starter ved det stoppet som gir kortest kjøring.`;else start={lat:pos.lat,lon:pos.lon}}
+    else msg=pos.feil+' Ruten starter derfor ved det stoppet som gir kortest kjøring.';
+    b.textContent='Beregner …';
+    const r=plan(list,start);S.posMsg={tur:t.id,msg};
     for(let i=0;i<r.length;i++)if(r[i].rek!==i)await guard(S.db.doc('blomster/'+r[i].id).update({rek:i}));
-    await guard(S.db.doc('turer/'+t.id).update({rutet:true}));S.tab='kjor';render()}
+    await guard(S.db.doc('turer/'+t.id).update({rutet:true,start:start?{lat:start.lat,lon:start.lon,tid:new Date().toISOString()}:null}));S.tab='kjor';render()}
 });
 document.addEventListener('change',e=>{if(e.target.id==='cam'||e.target.id==='pick'){const f=[...e.target.files];e.target.value='';if(f.length)readPhotos(f)}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
@@ -808,9 +817,6 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
   if(f.id==='nyTur'){const sj=($('#sjafor')?.value??mittNavn()).trim();if(!sj)return;LS.set('navn',sj);
     const ref=S.db.collection('turer').doc();await guard(ref.set({sjafor:sj,turNr:nesteTurNr(sj),eier:S.meg?.id||'',rutet:false,opprettet:new Date().toISOString()}));
     a_blur();go({v:'tur',id:ref.id});S.tab='lapper';render()}
-  if(f.id==='lagerF'){const v=$('#lagerAdr').value.trim();const pn=(v.match(/\b(\d{4})\b(?!.*\d{4})/)||[])[1]||'';const g=geocode(v,pn);
-    await guard(S.db.doc('innstillinger/lager').set({adresse:v,lat:g?.lat??null,lon:g?.lon??null}));
-    a_blur();render();const m=$('#lagerMsg');if(m)m.textContent=g?'Lagret. Funnet i adresseregisteret.':'Lagret, men fant ikke adressen i registeret. Rutene starter da ved første stopp.'}
   if(f.id==='editF'){const t=tur();if(!t)return;const r={navn:$('#e_navn').value,adresse:$('#e_adr').value,postnr:$('#e_pnr').value,poststed:$('#e_sted').value,telefon:$('#e_tlf').value,merknad:$('#e_mrk').value};
     const id=f.dataset.id;a_blur();S.edit=null;
     if(id){const pn=String(r.postnr).replace(/\D/g,'').slice(0,4);const g=geocode(r.adresse,pn);
