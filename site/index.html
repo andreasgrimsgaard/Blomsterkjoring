@@ -70,6 +70,7 @@ label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px;color:var(-
 .qrov video{width:100%;max-width:520px;aspect-ratio:1;object-fit:cover;border-radius:14px;background:#000;align-self:center}
 .qrov .ramme{position:relative;align-self:center;width:100%;max-width:520px}
 .qrov .ramme::after{content:'';position:absolute;inset:18%;border:3px solid #fff;border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.25);pointer-events:none}
+.ifov{padding:10px;gap:8px}.ifov iframe{flex:1;width:100%;min-height:300px;border:0;border-radius:10px;background:#fff}
 .qrov h3{margin:0;font-size:22px}.qrov .note{color:#ddd}.qrov .btn,.qrov button{min-height:52px}
 .chip.a{background:color-mix(in srgb,var(--amber) 18%,transparent);color:var(--amber)}
 .strip{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0 4px}
@@ -593,7 +594,16 @@ async function qrLagre(s,st,kode){
 function qrVis(html){QR.el.innerHTML=html}
 /* Interflora-siden har ingen «tilbake»-lenke. Vi åpner den i samme fane og husker stoppet,
    så «tilbake» i nettleseren lander på Kjør-siden med en bekreftelse. */
-function tilInterflora(s,st,url){LS.set('retur',{id:s.id,tur:s.tur,st,t:Date.now()});LS.set('view',{v:'tur',id:s.tur});location.href=String(url).trim()}
+/* Interflora-siden vises inni appen (iframe), så sjåføren aldri forlater appen.
+   «Åpne i egen fane» er reserve hvis siden ikke vil laste inni appen. */
+function tilInterflora(s,st,url){url=String(url).trim();qrLukk();
+  const el=document.createElement('div');el.className='qrov ifov';document.body.appendChild(el);QR={el,stopp:true};
+  const lbl=st==='levert'?'Levert':'Ikke hjemme';
+  el.innerHTML=`<div class="row" style="gap:8px"><div class="grow"><b>${esc(s.navn||s.adresse||'')}</b><div class="note">${lbl} er registrert i appen. Velg alternativ hos Interflora under, og trykk så «Ferdig».</div></div></div>
+   <iframe src="${esc(url)}" title="Interflora" referrerpolicy="no-referrer"></iframe>
+   <div class="row" style="gap:8px"><button type="button" class="ok grow" id="ifFerdig">Ferdig, tilbake til ruten</button><a class="btn ghost" id="ifFane" href="${esc(url)}" style="color:#fff;border-color:#888">Egen fane</a></div>`;
+  el.querySelector('#ifFerdig').addEventListener('click',()=>{qrLukk();S.retur={id:s.id,tur:s.tur,st,t:Date.now()};render()});
+  el.querySelector('#ifFane').addEventListener('click',e=>{e.preventDefault();LS.set('retur',{id:s.id,tur:s.tur,st,t:Date.now()});LS.set('view',{v:'tur',id:s.tur});location.href=url})}
 function returBanner(){const r=S.retur;if(!r)return'';const s=S.blomster.find(x=>x.id===r.id);if(!s)return'';
   return `<div class="panel" style="margin-top:12px;border-color:var(--green)"><div class="row"><div class="grow"><b>${esc(s.navn||s.adresse)}</b> er registrert som ${r.st==='levert'?'levert':'ikke hjemme'}.<div class="note">Husket du å velge alternativ på Interflora-siden?</div></div>
   <a class="btn small" href="${esc(String(s.lappQr||s.qr||'').trim())}" data-act="interflora" data-id="${esc(s.id)}">Åpne igjen</a><button class="small ghost" data-act="lukkretur">OK</button></div></div>`}
