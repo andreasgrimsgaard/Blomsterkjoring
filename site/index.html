@@ -55,10 +55,11 @@ label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px;color:var(-
 .tag.levert::before{background:var(--green);border-color:var(--green)}
 .tag.ikkehjemme::before{background:var(--amber);border-color:var(--amber)}
 .swipe{position:relative;margin:8px 0;border-radius:6px 14px 14px 6px;overflow:hidden}
-.swipe>.tag{margin:0;transition:transform .2s;touch-action:pan-y}
-.swipe.drar>.tag{transition:none}
+.swipe:has(>.panel){border-radius:14px;margin:12px 0}
+.swipe>.svp{margin:0;transition:transform .2s;touch-action:pan-y;position:relative}
+.swipe.drar>.svp{transition:none}
 .swipe .slett{position:absolute;right:1px;top:1px;bottom:1px;width:96px;opacity:0;border:0;border-radius:0;background:var(--redbg);color:#fff;font-weight:700}
-.swipe.apen>.tag{transform:translateX(-96px)}
+.swipe.apen>.svp{transform:translateX(-96px)}
 .swipe.apen .slett,.swipe.drar .slett{opacity:1}
 .tag .nm{font:700 20px "Barlow Condensed",sans-serif}
 .tag .ad{font-size:15px}
@@ -631,7 +632,7 @@ function tagHtml(s,i,mode){const geo=s.lat==null?`<span class="chip a">fant ikke
   <div class="meta">${s.ordrenr?`Ordre ${esc(s.ordrenr)} `:''}${s.telefon?`Tlf ${esc(s.telefon)} `:''}${rensMerk(s.merknad)?esc(rensMerk(s.merknad))+' ':''}${geo} ${s.status!=='venter'?`<span class="chip ${s.status==='levert'?'g':'a'}">${stLabel[s.status]} ${s.tid?new Date(s.tid).toLocaleTimeString('nb-NO',{hour:'2-digit',minute:'2-digit'}):''}</span> ${s.qr?'<span class="chip g">QR skannet</span>':'<span class="chip">QR ikke skannet</span>'}`:''}</div></div>
   ${mode==='kjor'?(s.status==='venter'?`<button class="small ok" data-st="levert" data-id="${esc(s.id)}">Levert</button>`:`${s.qr?'':`<button class="small" data-act="skannqr" data-id="${esc(s.id)}">Skann QR</button>`}<button class="small ghost" data-st="venter" data-id="${esc(s.id)}">Angre</button>`):mode==='liste'?'':`<button class="small ghost" data-act="edit" data-id="${esc(s.id)}">Rett</button>`}</div>`;
   if(mode!=='lapper')return `<div class="tag ${esc(s.status)}">${inner}</div>`;
-  return `<div class="swipe" data-swipe="${esc(s.id)}"><button class="slett" data-act="swipeslett" data-id="${esc(s.id)}">Slett</button><div class="tag ${esc(s.status)}">${inner}</div></div>`}
+  return `<div class="swipe" data-swipe="${esc(s.id)}"><button class="slett" data-act="swipeslett" data-id="${esc(s.id)}">Slett</button><div class="tag svp ${esc(s.status)}">${inner}</div></div>`}
 function lapperView(t,list){
   const missing=list.filter(s=>s.lat==null).length;
   return `<div class="drop"><p style="margin:0 0 10px"><b>Ta bilde av lappene.</b> Telefonen leser navn og adresse, og du kan rette det som blir feil.</p>
@@ -790,10 +791,14 @@ const ADMTAB=[['oversikt','Oversikt'],['sjaforer','Sjåfører'],['admins','Admin
 function slettedeView(){
   const l=(S.slettede||[]).slice().sort((a,b)=>String(b.slettet).localeCompare(String(a.slettet)));
   return `<h2>Slettede turer (${l.length})</h2><p class="note">Leveringene på disse turene er ikke med i telleverket, rapporten eller fakturagrunnlaget. Trykk «Gjenopprett» for å ta turen og leveringene tilbake.</p>
-  ${l.map(t=>{const c=tellTur(t.id,S.slettBlomster||[]);return `<div class="panel"><div class="row"><div class="grow"><h3>${esc(turNavn(t))}</h3>
+  ${l.length?'<p class="note">Sveip en tur mot venstre og trykk «Slett» for å slette den for godt.</p>':''}
+  ${l.map(t=>{const c=tellTur(t.id,S.slettBlomster||[]);if(S.confirm==='perm:'+t.id)return `<div class="panel" style="border-color:var(--red)"><h3 style="margin:0 0 6px">Slette ${esc(turNavn(t))} for godt?</h3>
+   <p style="margin:0">Turen og alle <b>${c.n} leveringer</b> på den slettes permanent. Dette <b>kan ikke angres</b>, og turen kan ikke gjenopprettes etterpå.</p>
+   <div class="row" style="margin-top:10px"><button class="warn" data-act="permslett" data-id="${esc(t.id)}">Slett for godt</button><button class="ghost" data-act="cancel">Avbryt</button></div></div>`;
+   return `<div class="swipe" data-swipe="${esc(t.id)}"><button class="slett" data-act="askperm" data-id="${esc(t.id)}">Slett</button><div class="panel svp"><div class="row"><div class="grow"><h3>${esc(turNavn(t))}</h3>
    <div class="note">Slettet ${new Date(t.slettet).toLocaleString('nb-NO',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}${t.slettetAv?' av '+esc(t.slettetAv):''}</div>
    <div class="note">${c.n} leveringer · ${c.d} levert · ${c.i} ikke levert</div></div>
-   <button data-act="gjenopprett" data-id="${esc(t.id)}">Gjenopprett</button></div></div>`}).join('')||'<p class="mut">Ingen slettede turer.</p>'}`}
+   <button data-act="gjenopprett" data-id="${esc(t.id)}">Gjenopprett</button></div></div></div>`}).join('')||'<p class="mut">Ingen slettede turer.</p>'}`}
 function adminView(){
   if(S.role!=='admin')return `<p class="err" style="margin-top:16px">Bare admin har tilgang til denne siden.</p>`;
   const a=ADMTAB.some(x=>x[0]===S.adminTab)?S.adminTab:'oversikt';
@@ -895,8 +900,8 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')qrLukk()});
    lukkAlle(el);const t=e.touches[0];sw={el,x:t.clientX,y:t.clientY,dx:0,åpen:el.classList.contains('apen'),aktiv:null}},{passive:true});
  document.addEventListener('touchmove',e=>{if(!sw)return;const t=e.touches[0],dx=t.clientX-sw.x,dy=t.clientY-sw.y;
    if(sw.aktiv===null){if(Math.abs(dx)<8&&Math.abs(dy)<8)return;sw.aktiv=Math.abs(dx)>Math.abs(dy);if(sw.aktiv)sw.el.classList.add('drar')}
-   if(!sw.aktiv)return;sw.dx=dx;const base=sw.åpen?-96:0;const x=Math.max(-120,Math.min(0,base+dx));sw.el.querySelector('.tag').style.transform=`translateX(${x}px)`},{passive:true});
- document.addEventListener('touchend',()=>{if(!sw)return;const{el,dx,åpen,aktiv}=sw;sw=null;el.classList.remove('drar');el.querySelector('.tag').style.transform='';
+   if(!sw.aktiv)return;sw.dx=dx;const base=sw.åpen?-96:0;const x=Math.max(-120,Math.min(0,base+dx));sw.el.querySelector('.svp').style.transform=`translateX(${x}px)`},{passive:true});
+ document.addEventListener('touchend',()=>{if(!sw)return;const{el,dx,åpen,aktiv}=sw;sw=null;el.classList.remove('drar');el.querySelector('.svp').style.transform='';
    if(!aktiv)return;const nyÅpen=åpen?dx<40:dx<-48;el.classList.toggle('apen',nyÅpen)});}
 window.addEventListener('pageshow',e=>{if(!e.persisted)return;const r=LS.get('retur',null);if(r&&Date.now()-r.t<3600e3){S.retur=r;S.tab='kjor';S.view={v:'tur',id:r.tur};render()}});
 
@@ -949,6 +954,9 @@ document.addEventListener('click',async e=>{
   if(act==='del'){S.edit=null;S.confirm=null;await guard(S.db.doc('blomster/'+b.dataset.id).delete());render()}
   if(act==='asktur'){S.confirm='tur';render()}
   if(act==='deltur'&&t){S.confirm=null;go({v:'home'});await guard(S.db.doc('turer/'+t.id).update({slettet:new Date().toISOString(),slettetAv:mittNavn()||''}))}
+  if(act==='askperm'){S.confirm='perm:'+b.dataset.id;render();return}
+  if(act==='permslett'){const id=b.dataset.id;const t=(S.slettede||[]).find(x=>x.id===id);if(!t||!t.slettet)return;b.disabled=true;S.confirm=null;
+    for(const f of (S.slettBlomster||[]).filter(x=>x.tur===id))await guard(S.db.doc('blomster/'+f.id).delete());await guard(S.db.doc('turer/'+id).delete());render();return}
   if(act==='gjenopprett'){const id=b.dataset.id;b.disabled=true;await guard(S.db.doc('turer/'+id).update({slettet:'',slettetAv:'',gjenopprettet:new Date().toISOString()}))}
   if(act==='route'&&t){b.disabled=true;b.textContent='Henter posisjonen din …';
     const list=stopsOf(t.id);const pos=await hentPosisjon();let start=null,msg='';
