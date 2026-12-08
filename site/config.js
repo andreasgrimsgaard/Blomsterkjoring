@@ -1,6 +1,9 @@
 // Innstillinger for Blomsterkjøring.
 // Står firebase som null, kjører appen i demomodus: alt lagres bare på telefonen.
 window.BLOMST_CONFIG = {
+  // Adressen til Cloudflare-workeren som lar Claude lese lappene (se OPPSETT.md, steg 5).
+  // Tom: telefonen leser lappene selv med Tesseract.
+  lappLeser: "",
   // Firebase-prosjektet "blomsterkjoring". Disse verdiene er ment å ligge åpent i nettsiden;
   // tilgangen styres av firestore.rules og lagkoden.
   firebase: {

@@ -1,6 +1,6 @@
 # Oppsett av egen nettside
 
-Appen i `site/` publiseres automatisk til GitHub Pages hver gang `main` endres. Lappene leses i telefonen. Uten Firebase kjører appen i **demomodus**, og da lagres turene bare på telefonen. Stegene under gir felles lagring og eget domene.
+Appen i `site/` publiseres automatisk til GitHub Pages hver gang `main` endres. Lappene leses av Claude når steg 5 er gjort, ellers av telefonen selv. Uten Firebase kjører appen i **demomodus**, og da lagres turene bare på telefonen. Stegene under gir felles lagring og eget domene.
 
 ## 1. Slå på GitHub Pages (2 min)
 
@@ -39,6 +39,34 @@ Domenet er `blomst.uhg.no`.
 4. Lim inn reglene fra `firestore.rules` på nytt under **Regler**, og trykk **Publiser**.
 
 Flere admins legger du til fra admin-siden under **Administratorer**: skriv navn, mobil og e-post. Trykk **Send SMS**: lenken i SMS-en logger dem inn med et midlertidig passord og ber dem velge sitt eget. Lenken gjelder i 4 timer fra SMS-en sendes. Etter det må de trykke «Glemt passord?» og får lenke på e-post. Legg gjerne inn mobilnummer, så kan du sende en SMS med lenke og kort instruks, akkurat som til sjåførene. **Slett** fjerner admin-tilgangen helt; personen kan legges til igjen senere med samme e-post. Husk å publisere `firestore.rules` på nytt når reglene endres.
+
+## 5. La Claude lese lappene (15 min)
+
+Claude leser kjørelappene mye sikrere enn telefonen, også i dårlig lys og skjeve bilder. Bildet går via en liten tjeneste hos Cloudflare (gratis), slik at API-nøkkelen aldri ligger i appen. Tjenesten slipper bare inn innloggede sjåfører og admins, og hver bruker kan sende maks 20 bilder i minuttet. Svarer ikke Claude, leser telefonen lappen selv som før.
+
+**Pris:** ca. 20–30 øre per bilde med Claude Opus 5.5, altså rundt 200–300 kr per 1000 lapper. Betales til Anthropic etter bruk, adskilt fra Claude-abonnementet.
+
+**A. Anthropic (Claude API)**
+1. Gå til <https://console.anthropic.com> og lag en konto (egen konto, ikke den du bruker på claude.ai).
+2. **Settings → Billing**: legg inn kort og kjøp kreditt, f.eks. 20 dollar.
+3. **Settings → Limits**: sett en månedlig grense for bruk, f.eks. 50 dollar.
+4. **API keys → Create key**: kall den `blomsterkjoring` og kopier nøkkelen (starter med `sk-ant-`). Den vises bare én gang.
+
+**B. Cloudflare (henter koden rett fra GitHub)**
+1. Merge PR-en først, så koden ligger i `main`.
+2. Gå til <https://dash.cloudflare.com> → **Workers & Pages → Create → Import a repository**, og velg repoet `Blomsterkjoring`.
+3. Fyll inn:
+   - **Project name:** `blomst-lapp-leser` (må være akkurat dette)
+   - **Production branch:** `main`
+   - **Root directory** (under Advanced settings): `worker`
+   - **Deploy command:** `npx wrangler deploy` (står ofte der fra før)
+4. Trykk **Create and deploy** og vent til den er ferdig.
+5. Åpne workeren → **Settings → Variables and Secrets → Add**: type **Secret**, navn `ANTHROPIC_API_KEY`, verdi = nøkkelen fra A4. Trykk **Deploy**.
+6. Adressen står øverst på workeren, f.eks. `https://blomst-lapp-leser.ditt-navn.workers.dev`. Lim den inn som `lappLeser` i `site/config.js`.
+
+Cloudflare publiserer workeren på nytt hver gang `worker/` endres i `main`.
+
+Bytter du API-nøkkel, endrer du hemmeligheten `ANTHROPIC_API_KEY` under workerens Settings. Fjerner du `lappLeser` fra `config.js`, leser telefonen lappene selv igjen.
 
 ## Daglig bruk
 

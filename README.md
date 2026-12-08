@@ -9,6 +9,7 @@ Sjåføren tar bilde av merkelappene på blomstene. Appen leser navn og adresse,
 | Mappe | Hva |
 |---|---|
 | `site/` | Appen som egen nettside (GitHub Pages). Oppsett: se [OPPSETT.md](OPPSETT.md) |
+| `worker/` | Cloudflare Worker som lar Claude lese lappene (oppsett: OPPSETT.md, steg 5) |
 | `firestore.rules` | Tilgangsregler for Firebase |
 | `app/index.html` | Den første versjonen, som kjører som en claude.ai-artifact |
 | `app/adresser.txt`, `site/adresser.txt` | Kartverkets adresser med koordinater for Porsgrunn, Skien, Bamble, Siljan og Kragerø |
@@ -27,7 +28,7 @@ Sjåføren tar bilde av merkelappene på blomstene. Appen leser navn og adresse,
 
 ## Egen nettside
 
-Versjonen i `site/` krever ingen Claude-konto for sjåførene. Lagring skjer i Firebase. Admin logger inn med e-post og passord og lager sjåførkoder, og sjåførene logger inn med koden sin. Admin har også et telleverk og kan laste ned fakturagrunnlag. Lappene leses i telefonen med Tesseract. Det koster ingenting, og ingen bilder sendes ut av telefonen. Uten oppsett kjører siden i demomodus. Se [OPPSETT.md](OPPSETT.md).
+Versjonen i `site/` krever ingen Claude-konto for sjåførene. Lagring skjer i Firebase. Admin logger inn med e-post og passord og lager sjåførkoder, og sjåførene logger inn med koden sin. Admin har også et telleverk og kan laste ned fakturagrunnlag. Lappene leses av Claude via en Cloudflare Worker (`worker/`), som bare slipper inn innloggede sjåfører og admins. Uten den, eller hvis Claude ikke svarer, leses lappene i telefonen med Tesseract, og da sendes ingen bilder ut av telefonen. Uten oppsett kjører siden i demomodus. Se [OPPSETT.md](OPPSETT.md).
 
 ## claude.ai-versjonen
 
