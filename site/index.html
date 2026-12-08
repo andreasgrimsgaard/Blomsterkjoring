@@ -263,14 +263,13 @@ async function init(){
   if(!CFG.firebase){S.demo=true;S.role='admin';const db=localDb();db.top=p=>db.collection('top/'+p);db.topDoc=p=>db.doc('top/'+p);start(db);return}
   if(!firebase.apps.length)firebase.initializeApp(CFG.firebase);
   firebase.auth().onAuthStateChanged(async u=>{
-    if(S.db||S.loggerUt)return;
+    if(S.db||S.loggerUt||S.loggerInn)return;
     if(u&&adminLenke?.p&&String(u.email||'').toLowerCase()!==adminLenke.epost.toLowerCase()){S.loggerUt=true;await firebase.auth().signOut();S.loggerUt=false;u=null}
     try{
       const db=firebaseDb();
       if(u&&!u.isAnonymous){const a=await db.topDoc('admins/'+u.uid).get();
         if(adminAktiv(a)&&midlUtlopt(a.data())){S.gateErr='Det midlertidige passordet ditt har gått ut. Logg inn på nytt.';S.gateMode='admin';await firebase.auth().signOut()}
-        else if(adminAktiv(a)&&!(adminLenke?.p&&midlAktiv(a.data()))){S.role='admin';S.meg={id:u.uid,navn:a.data().navn||''};S.byttPw=!!a.data().byttPassord;S.gate=false;start(db);return}
-        else if(adminAktiv(a)){await firebase.auth().signOut()}
+        else if(adminAktiv(a)){S.role='admin';S.meg={id:u.uid,navn:a.data().navn||''};S.byttPw=!!a.data().byttPassord;S.gate=false;start(db);return}
         else{
         const inv=await brukInvitasjon(u);if(inv){S.role='admin';S.meg={id:u.uid,navn:inv.navn};S.gate=false;start(db);return}
         S.gateErr='Denne brukeren er ikke admin.';await firebase.auth().signOut();}}
@@ -292,7 +291,7 @@ async function driverLogin(kode){
     S.role='sjafor';S.meg={id:k,navn:d.data().navn||''};S.gate=false;S.gateBusy=false;S.loaded=false;start(db)}
   catch(e){S.gateBusy=false;S.gateErr='Innlogging feilet: '+(e?.message||e);render()}}
 async function adminLogin(epost,passord){
-  S.gateErr='';S.gateBusy=true;render();
+  S.gateErr='';S.err='';S.gateBusy=true;S.loggerInn=true;render();
   try{const auth=firebase.auth();const c=await auth.signInWithEmailAndPassword(epost,passord);
     const a=await firebaseDb().topDoc('admins/'+c.user.uid).get();
     const inv=adminAktiv(a)?null:await brukInvitasjon(c.user);
@@ -305,7 +304,8 @@ async function adminLogin(epost,passord){
     else if(d?.byttPassord)await a.ref.update({byttPassord:false,midlertidigPassord:'',midlertidigUtloper:0}).catch(()=>{});
     else if(d?.utlopt&&!d.passordByttet)await a.ref.update({byttPassord:false,midlertidigPassord:'',passordByttet:new Date().toISOString()}).catch(()=>{});
     S.role='admin';S.meg={id:c.user.uid,navn:inv?inv.navn:a.data().navn||''};S.byttPw=bytt;S.gate=false;S.gateBusy=false;S.loaded=false;start(firebaseDb());go({v:'admin'})}
-  catch(e){S.gateBusy=false;S.gateMode='admin';S.gateErr=adminLenke?.p&&passord===adminLenke.p&&e?.code==='auth/invalid-credential'?'Lenken virker ikke lenger. Det midlertidige passordet har gått ut eller er allerede byttet. Trykk «Glemt passord?» for å få en ny lenke på e-post.':e?.code==='auth/invalid-credential'||e?.code==='auth/wrong-password'||e?.code==='auth/user-not-found'?'Feil e-post eller passord.':'Innlogging feilet: '+(e?.message||e);render()}}
+  catch(e){S.gateBusy=false;S.gateMode='admin';S.gateErr=adminLenke?.p&&passord===adminLenke.p&&e?.code==='auth/invalid-credential'?'Lenken virker ikke lenger. Det midlertidige passordet har gått ut eller er allerede byttet. Trykk «Glemt passord?» for å få en ny lenke på e-post.':e?.code==='auth/invalid-credential'||e?.code==='auth/wrong-password'||e?.code==='auth/user-not-found'?'Feil e-post eller passord.':'Innlogging feilet: '+(e?.message||e);render()}
+  finally{S.loggerInn=false}}
 /* Det midlertidige passordet har gått ut: bytt det til et tilfeldig passord ingen kjenner, og send e-post for å velge nytt. */
 async function utlopMidl(user,epost){
   try{await user.updatePassword(nyttPw()+nyttPw()+'!9')}catch{}
