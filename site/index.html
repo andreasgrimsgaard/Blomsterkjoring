@@ -90,7 +90,7 @@ label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px;color:var(-
 .tabs{display:flex;gap:6px;margin:16px 0 4px;border-bottom:1px solid var(--line)}
 .tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:transparent;min-height:44px;padding:8px 12px}
 .tabs button.on{border-bottom-color:var(--red);color:var(--red)}
-.rap{font-size:14px}.rap th,.rap td,.rap th.n{white-space:normal;padding:7px 4px}.admtabs{gap:0}.admtabs button{flex:1 1 auto;padding:8px 4px;font-size:15px;line-height:1.15}
+.rap{font-size:14px}.rap th,.rap td,.rap th.n{white-space:normal;padding:7px 4px}.admtabs{display:grid;grid-template-columns:repeat(3,1fr);gap:0}.admtabs button{flex:1 1 auto;padding:8px 4px;font-size:15px;line-height:1.15}
 .tour{display:block;width:100%;text-align:left;justify-content:flex-start}
 .tour .row{width:100%}
 .scroll{overflow-x:auto}
@@ -186,6 +186,10 @@ function legUrl(list){const dest=list[list.length-1],wp=list.slice(0,-1);
 
 /* ---------- data ---------- */
 const tur=()=>S.turer.find(t=>t.id===S.view.id);
+// Slettede turer (slettet = tidspunkt) holdes utenfor telleverk, rapport og fakturagrunnlag, men kan gjenopprettes.
+function fordelSlettet(){const at=S.alleTurer||[],ab=S.alleBlomster||[];const ut=new Set(at.filter(t=>t.slettet).map(t=>t.id));
+  S.turer=at.filter(t=>!t.slettet);S.slettede=at.filter(t=>t.slettet);S.blomster=ab.filter(b=>!ut.has(b.tur));S.slettBlomster=ab.filter(b=>ut.has(b.tur))}
+const tellTur=(id,liste)=>{const l=liste.filter(b=>b.tur===id);return{n:l.length,d:l.filter(b=>b.status==='levert').length,i:l.filter(b=>b.status==='ikkehjemme').length}};
 const stopsOf=id=>S.blomster.filter(b=>b.tur===id);
 const ordered=id=>stopsOf(id).sort((a,b)=>(a.rek??1e9)-(b.rek??1e9)||String(a.opprettet).localeCompare(String(b.opprettet)));
 const go=v=>{S.view=v;LS.set('view',v);S.edit=null;S.confirm=null;window.scrollTo(0,0);render()};
@@ -382,8 +386,8 @@ function start(db){
   S.db=db;
   const t0=setTimeout(()=>{S.slow=true;render()},10000);
   const fail=e=>{clearTimeout(t0);S.err='Mistet kontakt med databasen ('+(e?.code||e?.message||'feil')+'). Last siden på nytt.';render()};
-  db.collection('turer').onSnapshot(s=>{S.turer=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache){clearTimeout(t0);S.slow=false}S.loaded=true;render()},fail);
-  db.collection('blomster').onSnapshot(s=>{S.blomster=s.docs.map(d=>({id:d.id,...d.data()}));render()},fail);
+  db.collection('turer').onSnapshot(s=>{S.alleTurer=s.docs.map(d=>({id:d.id,...d.data()}));fordelSlettet();if(!s.metadata.fromCache){clearTimeout(t0);S.slow=false}S.loaded=true;render()},fail);
+  db.collection('blomster').onSnapshot(s=>{S.alleBlomster=s.docs.map(d=>({id:d.id,...d.data()}));fordelSlettet();render()},fail);
   if(S.role==='admin'){
     db.top('koder').onSnapshot(s=>{S.koder=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
     db.top('sjaforer').onSnapshot(s=>{S.sjaforer=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
@@ -593,7 +597,7 @@ function mittNavn(){return (S.meg?.navn||'').trim()||LS.get('navn','')}
 const stLabel={venter:'',levert:'Levert',ikkehjemme:'Ikke levert'};
 function strip(list,nextId){return `<div class="strip" aria-hidden="true">${list.map(s=>`<i class="${s.id===nextId?'neste':esc(s.status)}"></i>`).join('')}</div>`}
 function nesteTurNr(navn,id=S.meg?.id||'',utenom=''){const n=String(navn||'').trim().toLowerCase();
-  const mine=S.turer.filter(t=>t.id!==utenom&&((id&&t.eier===id)||(n&&String(t.sjafor||'').trim().toLowerCase()===n)));
+  const mine=(S.alleTurer||S.turer).filter(t=>t.id!==utenom&&((id&&t.eier===id)||(n&&String(t.sjafor||'').trim().toLowerCase()===n)));
   return Math.max(mine.length,mine.reduce((m,t)=>Math.max(m,+t.turNr||0),0))+1}
 function sjaforValg(){const meg=mittNavn();const k=S.koder.filter(x=>x.aktiv!==false&&x.navn).sort((a,b)=>a.navn.localeCompare(b.navn,'nb'));
   return [{v:'meg',navn:meg?`Meg selv (${meg})`:'Meg selv'},...k.map(x=>({v:'k:'+x.id,navn:x.navn})),{v:'ingen',navn:'Ikke tildelt ennå (velges senere)'}]}
@@ -661,7 +665,11 @@ function turView(){
   const t=tur();if(!t)return `<p class="mut" style="margin-top:20px">Fant ikke turen. Den kan være slettet.</p><button data-go="home">Til alle turer</button>`;
   const list=ordered(t.id);
   return `<div class="row" style="margin-top:18px"><div class="grow"><h2 style="margin:0">${esc(turNavn(t))}</h2></div>
-   ${S.confirm==='tur'?`<button class="small warn" data-act="deltur">Slett turen og ${list.length} lapper</button><button class="small ghost" data-act="cancel">Nei</button>`:`<button class="small ghost" data-act="asktur">Slett tur</button>`}</div>
+   ${S.confirm==='tur'?'':`<button class="small ghost" data-act="asktur">Slett tur</button>`}</div>
+  ${S.confirm==='tur'?(()=>{const c=tellTur(t.id,S.blomster);return `<div class="panel" style="border-color:var(--red);margin-top:10px"><h3 style="margin:0 0 6px">Slette ${esc(turNavn(t))}?</h3>
+   <p style="margin:0">Alle <b>${c.n} leveringer</b> på turen (${c.d} levert, ${c.i} ikke levert) blir <b>fjernet fra telleverket, rapporten og fakturagrunnlaget</b>.</p>
+   <p class="note" style="margin:6px 0 0">Turen legges under «Slettede turer» i admin-menyen, og en admin kan gjenopprette den derfra.</p>
+   <div class="row" style="margin-top:10px"><button class="warn" data-act="deltur">Ja, slett turen</button><button class="ghost" data-act="cancel">Avbryt</button></div></div>`})():''}
   ${S.role==='admin'&&!S.demo?`<div class="row" style="margin-top:8px;align-items:center"><label for="omtildel" style="margin:0">Sjåfør</label><div class="grow">${tildelSelect('omtildel',t.tildelt===false&&!t.eier?'ingen':t.eier&&t.eier===S.meg?.id?'meg':t.eier?'k:'+t.eier:'meg')}</div></div>`:''}
   <div class="tabs"><button class="${S.tab==='lapper'?'on':''}" data-tab="lapper">1. Lapper</button><button class="${S.tab==='kjor'?'on':''}" data-tab="kjor">2. Kjør</button></div>
   ${S.tab==='lapper'?lapperView(t,list):kjorView(t,list)}`}
@@ -778,12 +786,19 @@ function rapportView(){
   ${(()=>{const km={};for(const [k,v] of Object.entries(g))(km[kommune(k)]??=[]).push([k,v]);
     return Object.keys(km).sort((a,b)=>(a==='Annet')-(b==='Annet')||a.localeCompare(b,'nb')).map(n=>{const r=km[n].sort((a,b)=>a[0].localeCompare(b[0])),sum=f=>r.reduce((x,[,v])=>x+v[f],0);
       return `<tr class="kom"><th colspan="2">${esc(n)}</th><th class="n">${sum('n')}</th><th class="n">${sum('d')}</th><th class="n">${sum('i')}</th></tr>`+r.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v.p)}</td><td class="n">${v.n}</td><td class="n">${v.d}</td><td class="n">${v.i}</td></tr>`).join('')}).join('')})()||'<tr><td colspan="5" class="mut">Ingen blomster registrert ennå.</td></tr>'}</tbody></table></div>`}
-const ADMTAB=[['oversikt','Oversikt'],['sjaforer','Sjåfører'],['admins','Admin-brukere'],['rapport','Rapport']];
+const ADMTAB=[['oversikt','Oversikt'],['sjaforer','Sjåfører'],['admins','Admin-brukere'],['rapport','Rapport'],['slettede','Slettede turer']];
+function slettedeView(){
+  const l=(S.slettede||[]).slice().sort((a,b)=>String(b.slettet).localeCompare(String(a.slettet)));
+  return `<h2>Slettede turer (${l.length})</h2><p class="note">Leveringene på disse turene er ikke med i telleverket, rapporten eller fakturagrunnlaget. Trykk «Gjenopprett» for å ta turen og leveringene tilbake.</p>
+  ${l.map(t=>{const c=tellTur(t.id,S.slettBlomster||[]);return `<div class="panel"><div class="row"><div class="grow"><h3>${esc(turNavn(t))}</h3>
+   <div class="note">Slettet ${new Date(t.slettet).toLocaleString('nb-NO',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}${t.slettetAv?' av '+esc(t.slettetAv):''}</div>
+   <div class="note">${c.n} leveringer · ${c.d} levert · ${c.i} ikke levert</div></div>
+   <button data-act="gjenopprett" data-id="${esc(t.id)}">Gjenopprett</button></div></div>`}).join('')||'<p class="mut">Ingen slettede turer.</p>'}`}
 function adminView(){
   if(S.role!=='admin')return `<p class="err" style="margin-top:16px">Bare admin har tilgang til denne siden.</p>`;
   const a=ADMTAB.some(x=>x[0]===S.adminTab)?S.adminTab:'oversikt';
   const meny=`<nav class="tabs admtabs">${ADMTAB.map(([k,n])=>`<button class="${a===k?'on':''}" data-atab="${k}">${n}</button>`).join('')}</nav>`;
-  return meny+(a==='oversikt'?telleverk()+oversiktView():a==='sjaforer'?sjaforerView():a==='admins'?adminerView():rapportView())+(S.demo?'':`<p class="note" style="margin-top:24px"><button class="small ghost" data-act="loggut">Logg ut</button></p>`)}
+  return meny+(a==='oversikt'?telleverk()+oversiktView():a==='sjaforer'?sjaforerView():a==='admins'?adminerView():a==='slettede'?slettedeView():rapportView())+(S.demo?'':`<p class="note" style="margin-top:24px"><button class="small ghost" data-act="loggut">Logg ut</button></p>`)}
 function lastNedCsv(){
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const st={levert:'Levert',ikkehjemme:'Ikke levert',venter:'Ikke kjørt'};
   const rows=[['Sjåfør','Ordrenr','Mottaker','Adresse','Kommune','Postnr','Poststed','Status','Tidspunkt','QR skannet','QR-kode'].map(q).join(';')];
@@ -933,7 +948,8 @@ document.addEventListener('click',async e=>{
   if(act==='askdel'){S.confirm=b.dataset.id;render()}
   if(act==='del'){S.edit=null;S.confirm=null;await guard(S.db.doc('blomster/'+b.dataset.id).delete());render()}
   if(act==='asktur'){S.confirm='tur';render()}
-  if(act==='deltur'&&t){const ids=stopsOf(t.id).map(s=>s.id);go({v:'home'});for(const id of ids)await guard(S.db.doc('blomster/'+id).delete());await guard(S.db.doc('turer/'+t.id).delete())}
+  if(act==='deltur'&&t){S.confirm=null;go({v:'home'});await guard(S.db.doc('turer/'+t.id).update({slettet:new Date().toISOString(),slettetAv:mittNavn()||''}))}
+  if(act==='gjenopprett'){const id=b.dataset.id;b.disabled=true;await guard(S.db.doc('turer/'+id).update({slettet:'',slettetAv:'',gjenopprettet:new Date().toISOString()}))}
   if(act==='route'&&t){b.disabled=true;b.textContent='Henter posisjonen din …';
     const list=stopsOf(t.id);const pos=await hentPosisjon();let start=null,msg='';
     if(pos.ok){const pts=list.filter(s=>s.lat!=null);const naer=pts.length?Math.min(...pts.map(s=>km(pos,s))):0;
