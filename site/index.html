@@ -123,13 +123,17 @@ function geocode(adresse,postnr){
   const exact=S.adr.get(k)||[];let e=exact.find(x=>x.p==postnr);
   if(!e){const fz=[];for(const[key,v]of S.adr){if(key[0]!==k[0]||key===k)continue;const d=lev(k,key);if(d<=1||(d<=2&&k.length>7))fz.push(...v.map(x=>({...x,d})))}
     fz.sort((a,b)=>a.d-b.d);const nærPn=a=>a.slice().sort((x,y)=>Math.abs(x.p-postnr)-Math.abs(y.p-postnr))[0];e=fz.find(x=>x.p==postnr)||(postnr?nærPn(exact):exact[0])||fz[0]}
+  let gjettet=false;
+  if((!e||e.p!=postnr)&&postnr){const c=[];for(const[key,v]of S.adr)for(const x of v)if(x.p==postnr){const d=levFull(k,key);if(d<=Math.max(2,Math.floor(Math.max(k.length,key.length)*.34)))c.push({...x,d,harNr:!!(nr&&(x.nums.has(nr+bok)||x.nums.has(nr)))})}
+    c.sort((a,b)=>(b.harNr-a.harNr)||a.d-b.d);if(c[0]&&(!e||c[0].harNr)){e=c[0];gjettet=c[0].d>0}}
   if(!e)return null;
   let hit=nr&&(e.nums.get(nr+bok)||e.nums.get(nr)),q='eksakt';
   if(hit&&!e.nums.has(nr+bok))q=bok?'nær':'eksakt';
   if(!hit&&nr){let bd=1e9;for(const[n,v]of e.nums){const d=Math.abs(parseInt(n)-nr);if(d<bd){bd=d;hit=v}}q='nær'}
   if(!hit){const v=[...e.nums.values()];hit=v[Math.floor(v.length/2)];q='gate'}
-  if(postnr&&e.p!=postnr)q='postnr';
+  if(postnr&&e.p!=postnr)q='postnr';else if(gjettet)q='gate?';
   return{lat:hit[0],lon:hit[1],geo:q,gate:e.g}}
+function levFull(a,b){const d=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return d[b.length]}
 
 /* ---------- rute ---------- */
 const km=(a,b)=>{const x=(b.lon-a.lon)*Math.cos((a.lat+b.lat)*Math.PI/360)*111.32,y=(b.lat-a.lat)*110.57;return Math.hypot(x,y)};
@@ -250,7 +254,40 @@ async function prep(file){
   const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
   const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.4)';x.drawImage(bmp,0,0,c.width,c.height);return c}
 const tc=s=>s.toLowerCase().replace(/(^|[\s-])\S/g,m=>m.toUpperCase());
+/* Kjørelapper fra Interflora/Bryns: felt med navn foran («Mottaker:», «Adresse:» …).
+   Blokken «Utfører:» er avsenderen (butikken) og skal ikke bli et stopp. */
+const FELT=[['utforer',/utf[øo0]rer/],['ordrenr',/ordre\s*n[rt]/],['mottaker',/mottaker/],['bedrift',/bedrift/],['co',/c\s*[\/l1|]\s*[o0]\b/],
+  ['adresse',/adresse/],['postnr',/post\s*n[rt]\.?\s*[\/l1|]?\s*sted/],['telefon',/telefon|tlf/],['levdato',/lev\.?\s*dato/],['levinfo',/lev\.?\s*info/],['dor',/d[øo]r\s*:/]];
+function feltLinje(l){const low=l.toLowerCase();let best=null;
+  for(const[k,re]of FELT){const m=low.match(re);if(m&&(best===null||m.index<best.i))best={k,i:m.index,end:m.index+m[0].length}}
+  if(!best||best.i>14)return null;
+  let v=l.slice(best.end).replace(/^[\s.:;]+/,'').replace(/[\s:;|]+$/,'').trim();
+  if(best.k==='dor')v=l.slice(best.i).trim();
+  return{k:best.k,v}}
+function parseFeltLapper(text){
+  const L=text.split('\n').map(l=>l.replace(/[|_~«»"“”]/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
+  const F=L.map(feltLinje);if(!F.some(f=>f&&(f.k==='mottaker'||f.k==='ordrenr')))return null;
+  const out=[];let cur=null,blokk=null,levinfo='';
+  const ny=()=>{if(cur&&(cur.navn||cur.adresse))out.push(cur);cur={navn:'',adresse:'',postnr:'',poststed:'',telefon:'',merknad:'',ordrenr:'',_info:levinfo};levinfo=''};
+  for(const f of F){if(!f)continue;
+    if(f.k==='utforer'){if(cur&&blokk==='mottaker'){ny();cur=null}blokk='utforer';continue}
+    if(f.k==='levinfo'){if(f.v)levinfo=f.v;continue}
+    if(f.k==='levdato')continue;
+    if(f.k==='ordrenr'){if(cur&&(cur.navn||cur.adresse))ny();else if(!cur)ny();blokk='mottaker';cur.ordrenr=(f.v.match(/\d{5,}/)||[''])[0];continue}
+    if(f.k==='mottaker'){if(blokk!=='mottaker'||!cur||cur.navn||cur.adresse){if(!cur||cur.navn||cur.adresse)ny()}blokk='mottaker';cur.navn=f.v;continue}
+    if(blokk!=='mottaker'||!cur)continue;
+    if(f.k==='bedrift'){if(f.v){cur.bedrift=f.v;if(!cur.navn)cur.navn=f.v}continue}
+    if(f.k==='co'){if(f.v.replace(/[^\wæøå]/gi,''))cur.co=f.v;continue}
+    if(f.k==='adresse'){cur.adresse=f.v.replace(/\s*[:.]+$/,'');continue}
+    if(f.k==='postnr'){const m=f.v.match(/(\d{4})\s*([A-ZÆØÅa-zæøå][A-ZÆØÅa-zæøå .-]*)?/);if(m){cur.postnr=m[1];cur.poststed=tc((m[2]||'').trim())}continue}
+    if(f.k==='telefon'){cur.telefon=(f.v.match(/\+?\d[\d ]{6,}\d/)||[''])[0].replace(/\s/g,'');continue}
+    if(f.k==='dor'){cur.dor=f.v;continue}}
+  if(cur&&(cur.navn||cur.adresse))out.push(cur);
+  return out.map(r=>{const m=[];if(r.bedrift&&r.bedrift!==r.navn)m.push('Bedrift: '+r.bedrift);if(r.co)m.push('C/O '+r.co);if(r._info)m.push(r._info);
+    if(r.dor&&!/d[øo]r\s*:\s*nei\s*nabo\s*:\s*nei/i.test(r.dor))m.push(r.dor);
+    return{navn:r.navn,adresse:r.adresse,postnr:r.postnr,poststed:r.poststed,telefon:r.telefon,merknad:m.join('. '),ordrenr:r.ordrenr}})}
 function parseTags(text){
+  const felt=parseFeltLapper(text);if(felt)return felt;
   const L=text.split('\n').map(l=>l.replace(/[|_~«»"“”]/g,' ').replace(/\s+/g,' ').trim().replace(/^(?:[^\sA-ZÆØÅ]{1,2}\s+)+(?=[A-ZÆØÅa-zæøå]{3})/,'')).filter(l=>l.length>1);
   const skip=/blomster|ordre|utkj|uræ|urae|håndball|handball/i,out=[];
   L.forEach((l,i)=>{
@@ -265,22 +302,40 @@ function parseTags(text){
     const merk=after.filter((x,k)=>x!==tl&&k!==nesteNavn).join(' ');
     out.push({navn:ni>=0?L[ni]:'',adresse:L[ai],postnr:m[1],poststed:tc(m[2].trim()),telefon:tel.trim(),merknad:merk})});
   return out}
+const ordreFraQr=k=>{const m=String(k||'').match(/order\/(\d{5,})|oid=\d*?(\d{7,})\./);return m?(m[1]||''):''};
+async function lastJsQR(){if(window.jsQR)return;await new Promise((ok,err)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';sc.onload=ok;sc.onerror=err;document.head.appendChild(sc)})}
+async function qrFraBilde(file){
+  const bmp=await createImageBitmap(file);const found=new Set();
+  try{if('BarcodeDetector' in window){const d=new BarcodeDetector({formats:['qr_code']});for(const r of await d.detect(bmp))found.add(r.rawValue)}}catch{}
+  if(found.size)return[...found];
+  await lastJsQR();
+  for(const max of [1600,2400,1000]){const sc=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
+    const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0,c.width,c.height);const r=jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:'attemptBoth'});if(r?.data){found.add(r.data);break}}
+  return[...found]}
 async function readPhotos(files){
   const t=tur();if(!t)return;
   for(const f of files)S.queue.push({name:f.name,file:f,state:'venter'});render();
   for(const q of S.queue.filter(q=>q.state==='venter')){
     q.state='leser';render();
-    try{const w=await ocrWorker();const {data}=await w.recognize(await prep(q.file));let list=parseTags(data.text);
-      list=list.filter(r=>r&&(r.navn||r.adresse));for(const r of list)await addStop(t.id,r);
-      if(list.length){q.state=`${list.length} lapp${list.length>1?'er':''} lagt til. Sjekk at alt stemmer.`}else{q.state='fant ingen lapp. Ta et nytt bilde nærmere, eller skriv inn selv.';q.bad=true}q.done=true}
+    try{const w=await ocrWorker();const cv=await prep(q.file);const {data}=await w.recognize(cv);let list=parseTags(data.text);
+      list=list.filter(r=>r&&(r.navn||r.adresse));
+      const qrs=await qrFraBilde(q.file).catch(()=>[]);
+      for(const r of list){const m=qrs.find(k=>r.ordrenr&&ordreFraQr(k)===r.ordrenr)||(list.length===1&&qrs.length===1?qrs[0]:null);if(m){r.lappQr=m;if(!r.ordrenr)r.ordrenr=ordreFraQr(m)}}
+      let dup=0;for(const r of list)if(await addStop(t.id,r)==='dup')dup++;
+      const ny=list.length-dup;
+      if(list.length){q.state=(ny?`${ny} lapp${ny>1?'er':''} lagt til. Sjekk at alt stemmer.`:'')+(dup?` ${dup} var allerede lest inn.`:'')}else{q.state='fant ingen lapp. Ta et nytt bilde nærmere, eller skriv inn selv.';q.bad=true}q.done=true}
     catch(e){q.state='Feil: '+(e?.message||e);q.done=true;q.bad=true}
     render()}
   setTimeout(()=>{S.queue=S.queue.filter(q=>!q.done||q.bad);render()},6000)}
 async function addStop(turId,r){
   const postnr=String(r.postnr||'').replace(/\D/g,'').slice(0,4);
   const g=geocode(r.adresse,postnr);
-  const sp=splitAdr(r.adresse);if(g&&g.geo!=='postnr'&&sp.nr)r={...r,adresse:`${g.gate} ${sp.nr}${sp.bok.toUpperCase()}`};
-  const doc={tur:turId,navn:String(r.navn||'').trim(),adresse:String(r.adresse||'').trim(),postnr,poststed:String(r.poststed||'').trim(),telefon:String(r.telefon||'').trim(),merknad:String(r.merknad||'').trim(),lat:g?.lat??null,lon:g?.lon??null,geo:g?.geo||'',status:'venter',rek:null,tid:'',opprettet:new Date().toISOString()};
+  const ordrenr=String(r.ordrenr||'').replace(/\D/g,'');
+  if(ordrenr&&S.blomster.some(b=>b.tur===turId&&b.ordrenr===ordrenr))return 'dup';
+  const sp=splitAdr(r.adresse);
+  if(g&&g.geo==='gate?'&&sp.nr)r={...r,merknad:[`Lappen sier «${String(r.adresse).trim()}»`,r.merknad].filter(Boolean).join('. ')};
+  if(g&&g.geo!=='postnr'&&sp.nr)r={...r,adresse:`${g.gate} ${sp.nr}${sp.bok.toUpperCase()}`};
+  const doc={tur:turId,navn:String(r.navn||'').trim(),adresse:String(r.adresse||'').trim(),postnr,poststed:String(r.poststed||'').trim(),telefon:String(r.telefon||'').trim(),merknad:String(r.merknad||'').trim(),lat:g?.lat??null,lon:g?.lon??null,geo:g?.geo||'',ordrenr,lappQr:String(r.lappQr||''),status:'venter',rek:null,tid:'',opprettet:new Date().toISOString()};
   await guard(S.db.collection('blomster').add(doc));
   if(tur()?.rutet)await guard(S.db.doc('turer/'+turId).update({rutet:false}))}
 
@@ -309,9 +364,9 @@ function editForm(s){return `<form class="panel" id="editF" data-id="${esc(s?.id
   <label for="e_tlf">Telefon</label><input id="e_tlf" inputmode="tel" value="${esc(s?.telefon)}">
   <label for="e_mrk">Merknad</label><input id="e_mrk" value="${esc(s?.merknad)}">
   <div class="row" style="margin-top:12px"><button class="pri">Lagre</button><button type="button" data-act="cancel" class="ghost">Avbryt</button>${s?`<span class="grow"></span>${S.confirm===s.id?`<button type="button" class="warn" data-act="del" data-id="${esc(s.id)}">Ja, fjern lappen</button>`:`<button type="button" class="ghost" data-act="askdel" data-id="${esc(s.id)}">Fjern</button>`}`:''}</div></form>`}
-function tagHtml(s,i,mode){const geo=s.lat==null?`<span class="chip a">fant ikke adressen</span>`:s.geo==='postnr'?`<span class="chip a">sjekk postnr</span>`:s.geo!=='eksakt'?`<span class="chip a">omtrentlig plass</span>`:'';
+function tagHtml(s,i,mode){const geo=s.lat==null?`<span class="chip a">fant ikke adressen</span>`:s.geo==='postnr'?`<span class="chip a">sjekk postnr</span>`:s.geo==='gate?'?`<span class="chip a">sjekk gatenavnet</span>`:s.geo!=='eksakt'?`<span class="chip a">omtrentlig plass</span>`:'';
   return `<div class="tag ${esc(s.status)}"><div class="row"><div class="grow"><div class="nm">${mode==='kjor'?`<span class="num">${i+1}</span>`:''}${esc(s.navn||'(uten navn)')}</div><div class="ad">${esc(s.adresse)}, ${esc(s.postnr)} ${esc(s.poststed)}</div>
-  <div class="meta">${s.telefon?`Tlf ${esc(s.telefon)} `:''}${s.merknad?esc(s.merknad)+' ':''}${geo} ${s.status!=='venter'?`<span class="chip ${s.status==='levert'?'g':'a'}">${stLabel[s.status]} ${s.tid?new Date(s.tid).toLocaleTimeString('nb-NO',{hour:'2-digit',minute:'2-digit'}):''}</span> ${s.qr?'<span class="chip g">QR skannet</span>':'<span class="chip">QR ikke skannet</span>'}`:''}</div></div>
+  <div class="meta">${s.ordrenr?`Ordre ${esc(s.ordrenr)} `:''}${s.telefon?`Tlf ${esc(s.telefon)} `:''}${s.merknad?esc(s.merknad)+' ':''}${geo} ${s.status!=='venter'?`<span class="chip ${s.status==='levert'?'g':'a'}">${stLabel[s.status]} ${s.tid?new Date(s.tid).toLocaleTimeString('nb-NO',{hour:'2-digit',minute:'2-digit'}):''}</span> ${s.qr?'<span class="chip g">QR skannet</span>':'<span class="chip">QR ikke skannet</span>'}`:''}</div></div>
   ${mode==='kjor'?(s.status==='venter'?`<button class="small ok" data-st="levert" data-id="${esc(s.id)}">Levert</button>`:`${s.qr?'':`<button class="small" data-act="skannqr" data-id="${esc(s.id)}">Skann QR</button>`}<button class="small ghost" data-st="venter" data-id="${esc(s.id)}">Angre</button>`):mode==='liste'?'':`<button class="small ghost" data-act="edit" data-id="${esc(s.id)}">Rett</button>`}</div></div>`}
 function lapperView(t,list){
   const missing=list.filter(s=>s.lat==null).length;
@@ -402,8 +457,8 @@ function adminView(){
   return telleverk()+koderView()+oversiktView()+(S.demo?'':`<p class="note" style="margin-top:24px"><button class="small ghost" data-act="loggut">Logg ut</button></p>`)}
 function lastNedCsv(){
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const st={levert:'Levert',ikkehjemme:'Ikke hjemme',venter:'Ikke kjørt'};
-  const rows=[['Sjåfør','Mottaker','Adresse','Postnr','Poststed','Status','Tidspunkt','QR skannet','QR-kode'].map(q).join(';')];
-  for(const b of S.blomster.slice().sort(byAdr))rows.push([S.turer.find(t=>t.id===b.tur)?.sjafor,b.navn,b.adresse,b.postnr,b.poststed,st[b.status]||b.status,b.tid?new Date(b.tid).toLocaleString('nb-NO'):'',b.status==='venter'?'':b.qr?'Ja':'Nei',b.qr||''].map(q).join(';'));
+  const rows=[['Sjåfør','Ordrenr','Mottaker','Adresse','Postnr','Poststed','Status','Tidspunkt','QR skannet','QR-kode'].map(q).join(';')];
+  for(const b of S.blomster.slice().sort(byAdr))rows.push([S.turer.find(t=>t.id===b.tur)?.sjafor,b.ordrenr||'',b.navn,b.adresse,b.postnr,b.poststed,st[b.status]||b.status,b.tid?new Date(b.tid).toLocaleString('nb-NO'):'',b.status==='venter'?'':b.qr?'Ja':'Nei',b.qr||''].map(q).join(';'));
   const lev=S.blomster.filter(b=>b.status==='levert').length;
   rows.push('',[q('Totalt'),S.blomster.length].join(';'),[q('Levert'),lev].join(';'),[q('Ikke levert'),S.blomster.length-lev].join(';'));
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}));
@@ -456,6 +511,10 @@ async function qrSkann(s,st){
   const tikk=async()=>{if(!QR||QR.stopp||QR.el!==el)return;let kode=null;
     try{if(v.readyState>=2){if(det){const r=await det.detect(v);kode=r[0]?.rawValue||null}
       else{const w=v.videoWidth,h=v.videoHeight,m=Math.min(w,h,900),sx=(w-m)/2,sy=(h-m)/2;c.width=m;c.height=m;cx.drawImage(v,sx,sy,m,m,0,0,m,m);const r=jsQR(cx.getImageData(0,0,m,m).data,m,m,{inversionAttempts:'dontInvert'});kode=r?.data||null}}}catch{}
+    if(kode&&s.ordrenr&&ordreFraQr(kode)&&ordreFraQr(kode)!==s.ordrenr&&QR.feilOk!==kode){
+      msg(`Denne QR-koden er for ordre ${ordreFraQr(kode)}, men ${s.navn||'stoppet'} har ordre ${s.ordrenr}. Er det riktig blomst? Skann igjen, eller trykk på meldingen for å bruke koden likevel.`);
+      const m=el.querySelector('#qrMsg');if(m){m.style.color='#f2a33a';m.onclick=()=>{QR.feilOk=kode}}
+      setTimeout(tikk,900);return}
     if(kode){navigator.vibrate?.(120);QR.stream?.getTracks().forEach(t=>t.stop());await qrLagre(s,st,kode);
       qrVis(`<h3 style="color:#4fc287">QR skannet. ${lbl} er registrert.</h3><div class="note">${esc(s.navn||'')} · ${esc(s.adresse||'')}</div>
       ${erUrl(kode)?`<p class="note">Fullfør registreringen hos Bryns Blomster: åpne lenken og svar «${lbl}».</p><a class="btn ok" href="${esc(kode.trim())}" target="_blank" rel="noopener" id="qrBryns">Åpne Bryns-registreringen</a>`:`<p class="note">Kode: ${esc(kode)}</p>`}
