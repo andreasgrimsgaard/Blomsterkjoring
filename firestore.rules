@@ -4,10 +4,15 @@ service cloud.firestore {
     function innlogget() { return request.auth != null; }
     // Admin: e-post/passord-bruker som har et aktivt dokument admins/{uid}.
     // Den første legges inn for hånd i konsollen, flere kan legges til fra admin-siden.
+    // Et midlertidig passord som har gått ut (midlertidigUtloper, millisekunder) gir ikke tilgang.
+    function adminData() { return get(/databases/$(database)/documents/admins/$(request.auth.uid)).data; }
     function erAdmin() {
       return innlogget()
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('aktiv', true) != false;
+        && adminData().get('aktiv', true) != false
+        && !(adminData().get('byttPassord', false) == true
+             && adminData().get('midlertidigPassord', '') != ''
+             && request.time.toMillis() > adminData().get('midlertidigUtloper', 9999999999999));
     }
     // Sjåfør: har registrert en kode som finnes og er aktiv.
     function erSjafor() {
@@ -26,8 +31,14 @@ service cloud.firestore {
             && request.auth.token.email != null
             && exists(/databases/$(database)/documents/admininvitasjoner/$(request.auth.token.email.lower()))
             && request.resource.data.get('aktiv', true) != false);
-      allow update: if erAdmin()
-        && (uid != request.auth.uid || request.resource.data.get('aktiv', true) != false);
+      allow update: if (erAdmin()
+          && (uid != request.auth.uid || request.resource.data.get('aktiv', true) != false))
+        // Egen bruker kan alltid fjerne sitt midlertidige passord (etter bytte, eller når det har gått ut).
+        || (innlogget() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['byttPassord', 'midlertidigPassord', 'midlertidigUtloper', 'utlopt', 'passordByttet'])
+          && request.resource.data.byttPassord == false
+          && request.resource.data.midlertidigPassord == '');
       allow delete: if erAdmin() && uid != request.auth.uid;
     }
     // Invitasjoner for e-poster som allerede har en bruker i Firebase (f.eks. en admin som ble slettet og legges til igjen).
