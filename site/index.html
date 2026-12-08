@@ -195,8 +195,9 @@ function firebaseDb(){
   return{root,collection:p=>root.collection(p),doc:p=>{const[c,d]=p.split('/');return root.collection(c).doc(d)},
     top:p=>fs.collection(p),topDoc:p=>fs.doc(p)}}
 const normKode=k=>String(k||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-const visKode=k=>k.length===8?k.slice(0,4)+'-'+k.slice(4):k;
-function nyKode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=crypto.getRandomValues(new Uint8Array(8));return[...r].map(x=>A[x%A.length]).join('')}
+const visKode=k=>k.length===8?k.slice(0,4)+'-'+k.slice(4):k.length===6?k.slice(0,3)+'-'+k.slice(3):k;
+/* 6 tegn uten forvekslingstegn (ikke 0/O, 1/I), vises som K7R-M2X. 32^6 ≈ 1 milliard mulige koder. */
+function nyKode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=crypto.getRandomValues(new Uint8Array(6));return[...r].map(x=>A[x%A.length]).join('')}
 /* Sjåførlenke: ?kode=XXXX-XXXX logger sjåføren rett inn. */
 const lenkeKode=(()=>{try{const u=new URL(location.href),k=normKode(u.searchParams.get('kode'));if(u.searchParams.has('kode')){u.searchParams.delete('kode');history.replaceState(null,'',u.pathname+u.search+u.hash)}return k||null}catch{return null}})();
 const SMS_MAL='Hei {fornavn}! Takk for at du kjører blomster for Urædd Håndball.\n\nÅpne denne lenken på telefonen, så er du logget inn:\n{lenke}\n\nSjåførkoden din er {kode} hvis appen spør etter den.\n\nSlik gjør du:\n1. Trykk «Start ny tur».\n2. Ta bilde av lappen på hver blomst du tar med i bilen.\n3. Trykk «Lag rute» og kjør.\n4. Ved hver dør: trykk «Levert» eller «Ikke hjemme», og skann QR-koden på lappen.';
@@ -469,7 +470,7 @@ function gateView(){
   <label for="passord">Passord</label><input id="passord" type="password" autocomplete="current-password" required>
   <div class="row" style="margin-top:12px"><button class="pri" ${S.gateBusy?'disabled':''}>${S.gateBusy?'Logger inn …':'Logg inn'}</button><button type="button" class="ghost" data-act="gatemode" data-m="sjafor">Jeg er sjåfør</button><button type="button" class="ghost small" data-act="glemtpw">Glemt passord?</button></div>
   ${S.gateErr?`<p class="err">${esc(S.gateErr)}</p>`:''}</form>`;
-  return `<h2>Logg inn som sjåfør</h2><form class="panel" id="kodeF"><label for="kode">Sjåførkode</label><input id="kode" autocomplete="off" autocapitalize="characters" placeholder="F.eks. K7RM-2XQP" required style="font-size:20px;letter-spacing:.08em">
+  return `<h2>Logg inn som sjåfør</h2><form class="panel" id="kodeF"><label for="kode">Sjåførkode</label><input id="kode" autocomplete="off" autocapitalize="characters" placeholder="F.eks. K7R-M2X" required style="font-size:20px;letter-spacing:.08em">
   <div class="row" style="margin-top:12px"><button class="pri" ${S.gateBusy?'disabled':''}>${S.gateBusy?'Kobler til …':'Fortsett'}</button></div>
   ${S.gateErr?`<p class="err">${esc(S.gateErr)}</p>`:''}
   <p class="note">Koden står i SMS-en du har fått. Trykker du på lenken i SMS-en, logges du inn automatisk. Koden huskes på denne telefonen.</p></form>
@@ -508,7 +509,7 @@ function sjaforerView(){
    <button class="small ghost" data-act="kodeedit" data-id="${esc(k.id)}">Rediger</button>
    <button class="small ghost" data-act="kodeaktiv" data-id="${esc(k.id)}">${av?'Aktiver':'Deaktiver'}</button>
    ${S.confirm==='k'+k.id?`<button class="small warn" data-act="slettkode" data-id="${esc(k.id)}">Ja, slett</button>`:`<button class="small ghost" data-act="askslettkode" data-id="${esc(k.id)}">Slett</button>`}</div></div>`}).join('');
-  const eks=liste.find(k=>k.aktiv!==false&&tlfNorm(k.telefon))||liste.find(k=>k.aktiv!==false)||{id:'K7RM2XQP',navn:'Kari Nordmann'};
+  const eks=liste.find(k=>k.aktiv!==false&&tlfNorm(k.telefon))||liste.find(k=>k.aktiv!==false)||{id:'K7RM2X',navn:'Kari Nordmann',telefon:''};
   return `<h2>Sjåførliste og SMS</h2>${ko}
   <form class="panel" id="nyKodeF"><div class="grid2"><div><label for="kodenavn">Navn</label><input id="kodenavn" required placeholder="Kari Nordmann" autocomplete="off"></div><div><label for="kodetlf">Mobil</label><input id="kodetlf" type="tel" inputmode="tel" placeholder="912 34 567" autocomplete="off"></div></div>
   <div class="row" style="margin-top:12px"><button class="pri">Legg til sjåfør</button><span class="note">Hver sjåfør får sin egen kode.</span></div></form>
