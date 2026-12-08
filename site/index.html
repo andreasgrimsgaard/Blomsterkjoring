@@ -97,6 +97,7 @@ table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line)}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .drop{border:2px dashed var(--line);border-radius:14px;padding:18px;text-align:center;margin:10px 0}
+.spin{display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 .busy{font-size:14px;color:var(--red);font-weight:600}
 .err{color:var(--red);font-weight:600}
 .hide{display:none}
@@ -104,6 +105,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 </style>
 
 <header class="top"><div class="wrap"><h1 id="ttl">Blomsterkjøring</h1><button class="crumb hide" id="home">Alle turer</button></div></header>
+<input type="file" accept="image/*" capture="environment" class="hide" id="cam"><input type="file" accept="image/*" multiple class="hide" id="pick">
 <main class="wrap" id="app"><p class="mut" style="margin-top:20px">Laster …</p></main>
 
 <script>
@@ -300,6 +302,25 @@ async function ocrWorker(){
   if(ocrW)return ocrW;
   if(!window.Tesseract)await new Promise((ok,err)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=ok;s.onerror=()=>err(new Error('fikk ikke lastet tekstgjenkjenning, sjekk nettet'));document.head.appendChild(s)});
   ocrW=await Tesseract.createWorker('nor');return ocrW}
+/* Bildebehandling for mørke, ujevne eller uskarpe bilder.
+   mode 'std': gråtone + kontrast. 'lys': strekker lysnivåene (auto-nivå) og løfter mørke partier.
+   'svarthvitt': auto-nivå + terskel (Otsu). crop: utsnitt [x,y,w,h] i originalbildet. rot: 90/180/270. */
+async function prepV(bmp,{mode='std',crop=null,rot=0,max=2200}={}){
+  const [cx,cy,cw,ch]=crop||[0,0,bmp.width,bmp.height];
+  const sc=Math.min(crop?3:1,max/Math.max(cw,ch));const w=Math.round(cw*sc),h=Math.round(ch*sc);
+  const c=document.createElement('canvas');const sw=rot%180?h:w,sh=rot%180?w:h;c.width=sw;c.height=sh;
+  const x=c.getContext('2d',{willReadFrequently:true});x.filter=mode==='farge'?'none':mode==='std'?'grayscale(1)':mode==='svarthvitt'?'grayscale(1) blur(1.2px)':'grayscale(1) blur(0.7px)';x.translate(sw/2,sh/2);x.rotate(rot*Math.PI/180);x.drawImage(bmp,cx,cy,cw,ch,-w/2,-h/2,w,h);x.setTransform(1,0,0,1,0,0);x.filter='none';
+  if(mode==='farge')return c;
+  const im=x.getImageData(0,0,sw,sh),d=im.data,n=d.length/4;
+  const hist=new Uint32Array(256);for(let i=0;i<d.length;i+=4)hist[d[i]]++;
+  if(mode==='std'){const k=1.4;for(let i=0;i<d.length;i+=4){const v=Math.max(0,Math.min(255,(d[i]-128)*k+128));d[i]=d[i+1]=d[i+2]=v}}
+  else{let lo=0,hi=255,acc=0;for(;lo<255;lo++){acc+=hist[lo];if(acc>n*.01)break}acc=0;for(;hi>0;hi--){acc+=hist[hi];if(acc>n*.02)break}
+    const span=Math.max(20,hi-lo);const lut=new Uint8ClampedArray(256);for(let v=0;v<256;v++){const t=Math.max(0,Math.min(1,(v-lo)/span));lut[v]=255*Math.pow(t,.8)}
+    if(mode==='svarthvitt'){const h2=new Uint32Array(256);for(let v=0;v<256;v++)h2[lut[v]]+=hist[v];let sum=0;for(let v=0;v<256;v++)sum+=v*h2[v];let sB=0,wB=0,best=0,th=128;
+      for(let v=0;v<256;v++){wB+=h2[v];if(!wB)continue;const wF=n-wB;if(!wF)break;sB+=v*h2[v];const mB=sB/wB,mF=(sum-sB)/wF,b=wB*wF*(mB-mF)**2;if(b>best){best=b;th=v}}
+      for(let v=0;v<256;v++)lut[v]=lut[v]>th?255:0}
+    for(let i=0;i<d.length;i+=4){const v=lut[d[i]];d[i]=d[i+1]=d[i+2]=v}}
+  x.putImageData(im,0,0);return c}
 async function prep(file){
   const bmp=await createImageBitmap(file);const sc=Math.min(1,2200/Math.max(bmp.width,bmp.height));
   const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
@@ -343,6 +364,7 @@ function erButikk(r){const sp=splitAdr(r.adresse||'');const g=norm(sp.gate).repl
   if(/interflora|bryns\s*blomster|utf[øo]rer/i.test((r.navn||'')+' '+(r.adresse||'')))return true;
   const lst=[...BUTIKK];if(S.lager?.adresse){const l=splitAdr(S.lager.adresse);lst.push({gate:norm(l.gate),nr:l.nr,p:(S.lager.adresse.match(/\b\d{4}\b/)||[''])[0]})}
   return lst.some(b=>b.gate&&g===b.gate&&String(sp.nr)===String(b.nr)&&(!b.p||!r.postnr||r.postnr===b.p))}
+let PNR=null;const kjentPostnr=p=>{if(!S.adr)return true;if(!PNR){PNR=new Set();for(const v of S.adr.values())for(const x of v)PNR.add(x.p)}return PNR.has(String(p))};
 const erKjorelapp=t=>/utf[øo]rer|interflora|kj[øo]relapp|ordre\s*n[rt]|mottaker|lev\.?\s*(dato|info)/i.test(t);
 function parseTags(text){
   const felt=parseFeltLapper(text);if(felt)return felt.filter(r=>!erButikk(r));
@@ -351,6 +373,7 @@ function parseTags(text){
   const skip=/blomster|ordre|utkj|uræ|urae|håndball|handball/i,out=[];
   L.forEach((l,i)=>{
     const m=l.match(/\b(\d{4})\s+([A-ZÆØÅa-zæøå][A-ZÆØÅa-zæøå .-]{1,30})$/);if(!m||/tlf|telefon/i.test(l))return;
+    if(S.adr&&!kjentPostnr(m[1]))return;
     let ai=-1;for(let j=i-1;j>=Math.max(0,i-3);j--){if(/[A-Za-zæøåÆØÅ]{3,}.*\d/.test(L[j])&&!/tlf|telefon|ordre/i.test(L[j])){ai=j;break}}
     if(ai<0)return;
     let ni=-1;for(let j=ai-1;j>=Math.max(0,ai-3);j--){if(/[A-Za-zæøåÆØÅ]{2,}/.test(L[j])&&!/\d{3}/.test(L[j])&&!skip.test(L[j])){ni=j;break}}
@@ -363,30 +386,65 @@ function parseTags(text){
   return out}
 const ordreFraQr=k=>{const m=String(k||'').match(/order\/(\d{5,})|oid=\d*?(\d{7,})\./);return m?(m[1]||''):''};
 async function lastJsQR(){if(window.jsQR)return;await new Promise((ok,err)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';sc.onload=ok;sc.onerror=err;document.head.appendChild(sc)})}
-async function qrFraBilde(file){
-  const bmp=await createImageBitmap(file);const found=new Set();
-  try{if('BarcodeDetector' in window){const d=new BarcodeDetector({formats:['qr_code']});for(const r of await d.detect(bmp))found.add(r.rawValue)}}catch{}
+async function qrFraBilde(file,info){
+  const bmp=file instanceof ImageBitmap?file:await createImageBitmap(file);const found=new Set();
+  try{if('BarcodeDetector' in window){const d=new BarcodeDetector({formats:['qr_code']});for(const r of await d.detect(bmp)){found.add(r.rawValue);if(info&&r.boundingBox)info.box=[r.boundingBox.x,r.boundingBox.y,r.boundingBox.width,r.boundingBox.height]}}}catch{}
   if(found.size)return[...found];
   await lastJsQR();
   for(const max of [1600,2400,1000]){const sc=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
-    const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0,c.width,c.height);const r=jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:'attemptBoth'});if(r?.data){found.add(r.data);break}}
+    const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0,c.width,c.height);const r=jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:'attemptBoth'});if(r?.data){found.add(r.data);
+      if(info){const L=r.location,xs=[L.topLeftCorner.x,L.topRightCorner.x,L.bottomLeftCorner.x,L.bottomRightCorner.x].map(v=>v/sc),ys=[L.topLeftCorner.y,L.topRightCorner.y,L.bottomLeftCorner.y,L.bottomRightCorner.y].map(v=>v/sc);
+        info.box=[Math.min(...xs),Math.min(...ys),Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys)];
+        info.vinkel=Math.atan2(L.topRightCorner.y-L.topLeftCorner.y,L.topRightCorner.x-L.topLeftCorner.x)*180/Math.PI}break}}
   return[...found]}
+/* Leser ett bilde. Prøver flere bildebehandlinger til mottakeren er funnet. */
+const komplett=l=>l.filter(r=>r.adresse&&/^\d{4}$/.test(String(r.postnr||''))&&kjentPostnr(r.postnr)).length;
+async function lesLapp(file,steg){
+  let bmp=await createImageBitmap(file);let info={};
+  const qrs=await qrFraBilde(bmp,info).catch(()=>[]);
+  // QR-koden viser hvilken vei lappen ligger. Snu bildet så teksten blir vannrett.
+  const snu=info.vinkel==null?0:((Math.round(-info.vinkel/90)*90)%360+360)%360;
+  if(snu){steg?.('snur bildet …');const c=await prepV(bmp,{mode:'farge',rot:snu,max:3000});bmp.close?.();bmp=await createImageBitmap(c);info={};await qrFraBilde(bmp,info).catch(()=>[])}
+  const w=await ocrWorker();
+  const forsok=[];
+  if(info.box){const[qx,qy,qw]=info.box;const x0=Math.max(0,qx-3.8*qw),y0=Math.max(0,qy-4.2*qw),x1=Math.min(bmp.width,qx+1.3*qw),y1=Math.min(bmp.height,qy+1.2*qw);
+    if(x1-x0>qw*2&&y1-y0>qw*2)forsok.push({mode:'std',crop:[x0,y0,x1-x0,y1-y0],max:2400},{mode:'lys',crop:[x0,y0,x1-x0,y1-y0],max:2400})}
+  forsok.push({mode:'std'},{mode:'lys',max:2400},{mode:'svarthvitt',max:1800});
+  let best={list:[],text:''};
+  const t0=Date.now();
+  for(let k=0;k<forsok.length;k++){
+    if(k&&Date.now()-t0>25000)break;
+    if(k)steg?.(`prøver igjen med lysjustering (forsøk ${k+1}) …`);
+    const {data}=await w.recognize(await prepV(bmp,forsok[k]));
+    const list=parseTags(data.text).filter(r=>r&&(r.navn||r.adresse));
+    if(komplett(list)>komplett(best.list)||(!best.text&&data.text))best={list,text:data.text};
+    if(komplett(list)&&komplett(list)===list.length)break}
+  if(!komplett(best.list)&&!snu&&Date.now()-t0<25000&&!/[a-zæøå]{4,}/i.test(best.text)){ // ingen tekst: kanskje bildet ligger på siden
+    for(const rot of [90,270]){steg?.('prøver å snu bildet …');const {data}=await w.recognize(await prepV(bmp,{mode:'lys',rot,max:2600}));
+      const list=parseTags(data.text).filter(r=>r&&(r.navn||r.adresse));if(komplett(list)>komplett(best.list)){best={list,text:data.text};break}}}
+  bmp.close?.();
+  best.list=best.list.filter(r=>r.adresse||r.ordrenr);
+  return{...best,qrs}}
+let fotoNr=0,fotoKjorer=false;
 async function readPhotos(files){
   const t=tur();if(!t)return;
-  for(const f of files)S.queue.push({name:f.name,file:f,state:'venter'});render();
-  for(const q of S.queue.filter(q=>q.state==='venter')){
+  S.queue=S.queue.filter(q=>!q.done);
+  for(const f of files)S.queue.push({nr:++fotoNr,file:f,tur:t.id,state:'venter'});render();
+  if(fotoKjorer)return;fotoKjorer=true;
+  try{let q;while((q=S.queue.find(q=>q.state==='venter'))){
     q.state='leser';render();
-    try{const w=await ocrWorker();const cv=await prep(q.file);const {data}=await w.recognize(cv);let list=parseTags(data.text);
-      list=list.filter(r=>r&&(r.navn||r.adresse));
+    try{const {list,text,qrs}=await lesLapp(q.file,m=>{q.state=m;render()});q.file=null;
       const halv=list.filter(r=>!r.adresse||!/^\d{4}$/.test(String(r.postnr||'')));
-      const qrs=await qrFraBilde(q.file).catch(()=>[]);
       for(const r of list){const m=qrs.find(k=>r.ordrenr&&ordreFraQr(k)===r.ordrenr)||(list.length===1&&qrs.length===1?qrs[0]:null);if(m){r.lappQr=m;if(!r.ordrenr)r.ordrenr=ordreFraQr(m)}}
-      let dup=0;for(const r of list)if(await addStop(t.id,r)==='dup')dup++;
+      let dup=0;for(const r of list)if(await addStop(q.tur,r)==='dup')dup++;
       const ny=list.length-dup;
       if(list.length&&halv.length)q.bad=true;
-      if(list.length){q.state=(halv.length?`${halv.length} lapp${halv.length>1?'er':''} mangler adresse eller postnummer. Ta et nytt bilde, eller trykk «Rett». `:'')+(ny?`${ny} lapp${ny>1?'er':''} lagt til. Sjekk at alt stemmer.`:'')+(dup?` ${dup} var allerede lest inn.`:'')}else{q.state=erKjorelapp(data.text)?'fant ikke mottakeren på lappen. Ta et nytt bilde rett ovenfra, med hele «Mottaker»-delen synlig.':'fant ingen lapp. Ta et nytt bilde nærmere, eller skriv inn selv.';q.bad=true}q.done=true}
-    catch(e){q.state='Feil: '+(e?.message||e);q.done=true;q.bad=true}
-    render()}
+      if(list.length){q.state=(halv.length?`${halv.length} lapp${halv.length>1?'er':''} mangler adresse eller postnummer. Ta et nytt bilde, eller trykk «Rett». `:'')+(ny?`${ny} lapp${ny>1?'er':''} lagt til. Sjekk at alt stemmer.`:'')+(dup?` ${dup} var allerede lest inn.`:'')}
+      else{q.state=erKjorelapp(text)?'fant ikke mottakeren på lappen. Ta et nytt bilde rett ovenfra med hele lappen synlig, gjerne med lommelykt på.':'fant ingen lapp i bildet. Ta et nytt bilde nærmere, med lommelykt på hvis det er mørkt, eller skriv inn selv.';q.bad=true}
+      q.done=true}
+    catch(e){q.state='noe gikk galt: '+(e?.message||e)+'. Prøv igjen.';q.done=true;q.bad=true;q.file=null}
+    render()}}
+  finally{fotoKjorer=false;render()}
   setTimeout(()=>{S.queue=S.queue.filter(q=>!q.done||q.bad);render()},6000)}
 async function addStop(turId,r){
   const postnr=String(r.postnr||'').replace(/\D/g,'').slice(0,4);
@@ -436,9 +494,9 @@ function tagHtml(s,i,mode){const geo=s.lat==null?`<span class="chip a">fant ikke
 function lapperView(t,list){
   const missing=list.filter(s=>s.lat==null).length;
   return `<div class="drop"><p style="margin:0 0 10px"><b>Ta bilde av lappene.</b> Telefonen leser navn og adresse, og du kan rette det som blir feil.</p>
-   <div class="row" style="justify-content:center"><label class="btn pri" style="margin:0;color:#fff">Ta bilde<input type="file" accept="image/*" capture="environment" class="hide" id="cam"></label><label class="btn" style="margin:0">Velg bilder<input type="file" accept="image/*" multiple class="hide" id="pick"></label><button data-act="new">Skriv inn selv</button></div>
+   <div class="row" style="justify-content:center">${(()=>{const opptatt=S.queue.some(q=>!q.done);return `<button class="pri" data-act="foto" data-inp="cam" ${opptatt?'disabled':''}>${opptatt?'Leser lappen …':'Ta bilde'}</button><button data-act="foto" data-inp="pick" ${opptatt?'disabled':''}>Velg bilder</button>`})()}<button data-act="new">Skriv inn selv</button></div>
    <p class="note" style="margin:10px 0 0">Ett bilde per lapp gir best resultat. Hold telefonen rett over lappen.</p></div>
-  ${S.queue.map(q=>`<div class="${q.bad?'err':'busy'}" style="font-size:14px">${esc(q.name)}: ${esc(q.state==='leser'?'Leser lappen … (første gang tar det litt tid)':q.state)}</div>`).join('')}
+  ${S.queue.map(q=>`<div class="${q.bad?'err':'busy'}" style="font-size:15px;margin:6px 0">${q.done?'':'<span class="spin"></span>'}Bilde ${esc(q.nr)}: ${esc(q.state==='venter'?'venter …':q.state==='leser'?'leser lappen … (første gang tar det litt tid)':q.state)}</div>`).join('')}
   ${S.edit?editForm(S.edit==='ny'?null:list.find(s=>s.id===S.edit)):''}
   <div class="row" style="margin:16px 0 4px"><h2 class="grow" style="margin:0">${list.length} blomster i bilen</h2><button class="pri" data-act="route" ${list.length?'':'disabled'}>${t.rutet?'Lag ruten på nytt':'Lag rute'}</button></div>
   ${missing?`<p class="note">${missing} adresse${missing>1?'r':''} ble ikke funnet i registeret. Rett dem, ellers legges de sist i ruten.</p>`:''}
@@ -677,6 +735,7 @@ document.addEventListener('click',async e=>{
   if(act==='swipeslett'){const id=b.dataset.id;if(S.edit===id)S.edit=null;await guard(S.db.doc('blomster/'+id).delete());const t=tur();if(t?.rutet)await guard(S.db.doc('turer/'+t.id).update({rutet:false}));render();return}
   if(act==='lukkretur'){S.retur=null;LS.set('retur',null);render();return}
   if(act==='interflora'){e.preventDefault();const s=S.blomster.find(x=>x.id===b.dataset.id);if(s)tilInterflora(s,s.status,s.lappQr||s.qr);return}
+  if(act==='foto'){if(S.queue.some(q=>!q.done))return;document.getElementById(b.dataset.inp)?.click();return}
   if(act==='gatemode'){S.gateMode=b.dataset.m;S.gateErr='';render();return}
   if(act==='loggut'){loggUt();return}
   if(act==='csv'){lastNedCsv();return}
