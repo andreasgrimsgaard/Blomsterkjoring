@@ -90,6 +90,7 @@ label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px;color:var(-
 .tabs{display:flex;gap:6px;margin:16px 0 4px;border-bottom:1px solid var(--line)}
 .tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:transparent;min-height:44px;padding:8px 12px}
 .tabs button.on{border-bottom-color:var(--red);color:var(--red)}
+.rap{font-size:14px}.rap th,.rap td,.rap th.n{white-space:normal;padding:7px 4px}.admtabs{gap:0}.admtabs button{flex:1 1 auto;padding:8px 4px;font-size:15px;line-height:1.15}
 .tour{display:block;width:100%;text-align:left;justify-content:flex-start}
 .tour .row{width:100%}
 .scroll{overflow-x:auto}
@@ -117,7 +118,7 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS={get(k,d){try{const v=localStorage.getItem('bk_'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('bk_'+k,JSON.stringify(v))}catch{}}};
 const RETUR=(()=>{const r=LS.get('retur',null);return r&&Date.now()-r.t<3600e3?r:null})();
-const S={koder:[],sjaforer:[],admins:[],invitasjoner:[],smsMal:null,smsKo:null,adminMsg:'',role:null,gateMode:'sjafor',db:null,me:null,meg:null,sample:null,turer:[],blomster:[],lager:null,view:LS.get('view',{v:'home'}),tab:RETUR?'kjor':'lapper',retur:RETUR,queue:[],edit:null,confirm:null,loaded:false,slow:false,err:'',adr:null,adrState:'laster',legSize:LS.get('leg',9)};
+const S={koder:[],sjaforer:[],admins:[],invitasjoner:[],smsMal:null,smsKo:null,adminMsg:'',role:null,gateMode:'sjafor',db:null,me:null,meg:null,sample:null,turer:[],blomster:[],lager:null,view:LS.get('view',{v:'home'}),tab:RETUR?'kjor':'lapper',retur:RETUR,queue:[],edit:null,confirm:null,loaded:false,slow:false,err:'',adr:null,adrState:'laster',legSize:LS.get('leg',9),adminTab:LS.get('atab','oversikt')};
 
 /* ---------- adresseregister (Kartverket) ---------- */
 const norm=s=>String(s||'').toLowerCase().replace(/\s+/g,' ').trim()
@@ -674,19 +675,10 @@ function oversiktView(){
     ${strip(l,t.rutet?left[0]?.id:null)}
     <div class="note">${left.length?`${left.length} igjen${t.rutet&&left[0]?`. Neste: ${esc(left[0].navn)}, ${esc(left[0].adresse)}`:''}`:''}${i?` · <b style="color:var(--amber)">${i} ikke hjemme</b>`:''}</div>
     <button class="small ghost" data-open="${esc(t.id)}" style="margin-top:6px">Åpne turen</button></div>`).join('');
-  const g={};for(const b of all){const k=b.postnr||'?';(g[k]??={n:0,d:0,i:0,p:b.poststed}).n++;if(b.status==='levert')g[k].d++;if(b.status==='ikkehjemme')g[k].i++}
-  return `<h2>Lageroversikt</h2><p class="note">Oppdateres av seg selv når sjåførene registrerer leveringer.</p>
-  <div class="panel"><div class="row" style="gap:24px"><div><div class="score">${lev}<span class="mut" style="font-size:22px"> / ${all.length}</span></div><div class="note">levert</div></div>
-   <div><div class="score" style="color:var(--amber)">${ih.length}</div><div class="note">ikke hjemme</div></div>
-   <div><div class="score">${turer.filter(x=>x.st==='Kjører'||x.st==='Klar til å kjøre').length}</div><div class="note">biler ute</div></div>
-   <div><div class="score">${all.length-lev-ih.length}</div><div class="note">ikke levert ennå</div></div></div>
-   <div class="bar" style="margin-top:12px"><b style="width:${all.length?lev/all.length*100:0}%"></b></div></div>
-  <h2>Sjåfører (${turer.length})</h2>${kort||'<p class="mut">Ingen turer ennå.</p>'}
+  return `<p class="note" style="margin-top:8px">Oppdateres av seg selv når sjåførene registrerer leveringer. ${turer.filter(x=>x.st==='Kjører'||x.st==='Klar til å kjøre').length} biler ute nå.</p>
+  <h2>Status per tur (${turer.length})</h2>${kort||'<p class="mut">Ingen turer ennå.</p>'}
   ${ih.length?`<h2>Ikke hjemme (${ih.length})</h2><p class="note">Disse må kjøres ut på nytt eller ringes.</p>${ih.map(s=>`${tagHtml(s,0,'liste')}<div class="note" style="margin:-4px 0 8px 40px">Sjåfør: ${esc(turNavn(S.turer.find(t=>t.id===s.tur)||{}))} · ${klokke(s.tid)}</div>`).join('')}`:''}
-  <h2>Per kommune og postnummer</h2><div class="scroll"><table><thead><tr><th>Postnr</th><th>Sted</th><th class="n">Totalt</th><th class="n">Levert</th><th class="n">Ikke hjemme</th></tr></thead><tbody>
-  ${(()=>{const km={};for(const [k,v] of Object.entries(g))(km[kommune(k)]??=[]).push([k,v]);
-    return Object.keys(km).sort((a,b)=>(a==='Annet')-(b==='Annet')||a.localeCompare(b,'nb')).map(n=>{const r=km[n].sort((a,b)=>a[0].localeCompare(b[0])),sum=f=>r.reduce((x,[,v])=>x+v[f],0);
-      return `<tr class="kom"><th colspan="2">${esc(n)}</th><th class="n">${sum('n')}</th><th class="n">${sum('d')}</th><th class="n">${sum('i')}</th></tr>`+r.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v.p)}</td><td class="n">${v.n}</td><td class="n">${v.d}</td><td class="n">${v.i}</td></tr>`).join('')}).join('')})()||'<tr><td colspan="5" class="mut">Ingen blomster registrert ennå.</td></tr>'}</tbody></table></div>`}
+`}
 function gateView(){
   if(S.gateMode==='admin')return `<h2>Admin</h2><form class="panel" id="adminF"><label for="epost">E-post</label><input id="epost" type="email" autocomplete="username" required value="${esc(S.gateEpost||'')}">
   <label for="passord">Passord</label><input id="passord" type="password" autocomplete="current-password" required>
@@ -707,7 +699,7 @@ function telleverk(){
   <div class="bar" style="margin:14px 0 8px"><b style="width:${all.length?lev/all.length*100:0}%"></b></div>
   <p class="note" style="margin:0">Ikke levert består av ${ih} ikke hjemme og ${ven} som ikke er kjørt ennå.</p>
   ${(()=>{const reg=all.filter(b=>b.status!=='venter'),uten=reg.filter(b=>!b.qr);return reg.length?`<p class="note" style="margin:8px 0 0"><b>QR skannet hos Bryns:</b> ${reg.length-uten.length} av ${reg.length} registrerte.${uten.length?` <b style="color:var(--red)">${uten.length} mangler skanning:</b> ${uten.slice(0,12).map(b=>esc(b.navn||b.adresse)+' ('+esc(turNavn(S.turer.find(t=>t.id===b.tur)||{sjafor:'?'}))+')').join(', ')}${uten.length>12?' …':''}`:''}</p>`:''})()}
-  <div class="row" style="margin-top:12px"><button data-act="csv" ${all.length?'':'disabled'}>Last ned fakturagrunnlag (Excel/CSV)</button></div></div>`}
+</div>`}
 function sjaforerView(){
   const bruk=k=>S.sjaforer.filter(x=>x.kode===k).length;
   const liste=S.koder.slice().sort((a,b)=>String(a.navn||'').localeCompare(String(b.navn||''),'nb')||String(a.opprettet).localeCompare(String(b.opprettet)));
@@ -766,9 +758,27 @@ function adminerView(){
    <div class="row" style="margin-top:10px"><button>Lagre teksten</button>${S.smsMal?.admin?'<button type="button" class="ghost small" data-act="adminmalreset">Tilbake til standardteksten</button>':''}</div>
    <label>Slik blir den for ${esc(eks.navn||'en administrator')}</label><div class="note" style="white-space:pre-wrap;border:1px solid var(--line);border-radius:8px;padding:10px 12px">${esc(adminSmsTekst(eks))}</div></form></details>
   <p class="note">Slettede administratorer kommer ikke inn på admin-siden lenger. De kan legges til igjen senere med samme e-post.</p>`}
+function rapportView(){
+  const all=S.blomster,lev=all.filter(b=>b.status==='levert').length,ih=all.filter(b=>b.status==='ikkehjemme').length;
+  const per={};for(const t of S.turer){const k=t.eier||('n:'+String(t.sjafor||'').trim().toLowerCase());const l=stopsOf(t.id);
+    const x=per[k]??={navn:t.tildelt===false&&!t.eier?'Ikke tildelt':t.sjafor||'Uten navn',turer:0,n:0,d:0,i:0};x.turer++;x.n+=l.length;x.d+=l.filter(s=>s.status==='levert').length;x.i+=l.filter(s=>s.status==='ikkehjemme').length}
+  const rader=Object.values(per).sort((a,b)=>b.d-a.d||a.navn.localeCompare(b.navn,'nb'));
+  const g={};for(const b of all){const k=b.postnr||'?';(g[k]??={n:0,d:0,i:0,p:b.poststed}).n++;if(b.status==='levert')g[k].d++;if(b.status==='ikkehjemme')g[k].i++}
+  return `<h2>Totalt</h2><div class="panel"><div class="row" style="gap:24px"><div><div class="score">${all.length}</div><div class="note">blomster</div></div><div><div class="score" style="color:var(--green)">${lev}</div><div class="note">levert</div></div><div><div class="score" style="color:var(--amber)">${ih}</div><div class="note">ikke hjemme</div></div><div><div class="score">${all.length-lev-ih}</div><div class="note">ikke kjørt</div></div></div>
+  <div class="row" style="margin-top:12px"><button data-act="csv" ${all.length?'':'disabled'}>Last ned fakturagrunnlag (Excel/CSV)</button></div></div>
+  <h2>Levert per sjåfør</h2><div class="scroll"><table class="rap"><thead><tr><th>Sjåfør</th><th class="n">Turer</th><th class="n">Blomster</th><th class="n">Levert</th><th class="n">Ikke hjemme</th></tr></thead><tbody>
+  ${rader.map(x=>`<tr><td>${esc(x.navn)}</td><td class="n">${x.turer}</td><td class="n">${x.n}</td><td class="n">${x.d}</td><td class="n">${x.i}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">Ingen turer ennå.</td></tr>'}
+  ${rader.length?`<tr class="kom"><th>Totalt</th><th class="n">${S.turer.length}</th><th class="n">${all.length}</th><th class="n">${lev}</th><th class="n">${ih}</th></tr>`:''}</tbody></table></div>
+  <h2>Per kommune og postnummer</h2><div class="scroll"><table class="rap"><thead><tr><th>Postnr</th><th>Sted</th><th class="n">Totalt</th><th class="n">Levert</th><th class="n">Ikke hjemme</th></tr></thead><tbody>
+  ${(()=>{const km={};for(const [k,v] of Object.entries(g))(km[kommune(k)]??=[]).push([k,v]);
+    return Object.keys(km).sort((a,b)=>(a==='Annet')-(b==='Annet')||a.localeCompare(b,'nb')).map(n=>{const r=km[n].sort((a,b)=>a[0].localeCompare(b[0])),sum=f=>r.reduce((x,[,v])=>x+v[f],0);
+      return `<tr class="kom"><th colspan="2">${esc(n)}</th><th class="n">${sum('n')}</th><th class="n">${sum('d')}</th><th class="n">${sum('i')}</th></tr>`+r.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v.p)}</td><td class="n">${v.n}</td><td class="n">${v.d}</td><td class="n">${v.i}</td></tr>`).join('')}).join('')})()||'<tr><td colspan="5" class="mut">Ingen blomster registrert ennå.</td></tr>'}</tbody></table></div>`}
+const ADMTAB=[['oversikt','Oversikt'],['sjaforer','Sjåfører'],['admins','Admin-brukere'],['rapport','Rapport']];
 function adminView(){
   if(S.role!=='admin')return `<p class="err" style="margin-top:16px">Bare admin har tilgang til denne siden.</p>`;
-  return telleverk()+sjaforerView()+oversiktView()+adminerView()+(S.demo?'':`<p class="note" style="margin-top:24px"><button class="small ghost" data-act="loggut">Logg ut</button></p>`)}
+  const a=ADMTAB.some(x=>x[0]===S.adminTab)?S.adminTab:'oversikt';
+  const meny=`<nav class="tabs admtabs">${ADMTAB.map(([k,n])=>`<button class="${a===k?'on':''}" data-atab="${k}">${n}</button>`).join('')}</nav>`;
+  return meny+(a==='oversikt'?telleverk()+oversiktView():a==='sjaforer'?sjaforerView():a==='admins'?adminerView():rapportView())+(S.demo?'':`<p class="note" style="margin-top:24px"><button class="small ghost" data-act="loggut">Logg ut</button></p>`)}
 function lastNedCsv(){
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const st={levert:'Levert',ikkehjemme:'Ikke hjemme',venter:'Ikke kjørt'};
   const rows=[['Sjåfør','Ordrenr','Mottaker','Adresse','Kommune','Postnr','Poststed','Status','Tidspunkt','QR skannet','QR-kode'].map(q).join(';')];
@@ -873,10 +883,11 @@ window.addEventListener('pageshow',e=>{if(!e.persisted)return;const r=LS.get('re
 /* ---------- hendelser ---------- */
 $('#home').onclick=()=>go({v:'home'});
 document.addEventListener('click',async e=>{
-  const b=e.target.closest('[data-open],[data-go],[data-tab],[data-act],[data-st]');if(!b)return;
+  const b=e.target.closest('[data-open],[data-go],[data-tab],[data-atab],[data-act],[data-st]');if(!b)return;
   if(b.dataset.open){go({v:'tur',id:b.dataset.open});S.tab=ordered(b.dataset.open).length&&tur()?.rutet?'kjor':'lapper';render();return}
   if(b.dataset.go){go({v:b.dataset.go});return}
   if(b.dataset.tab){S.tab=b.dataset.tab;S.edit=null;render();return}
+  if(b.dataset.atab){S.adminTab=b.dataset.atab;LS.set('atab',S.adminTab);render();scrollTo(0,0);return}
   if(b.dataset.st){const s=S.blomster.find(x=>x.id===b.dataset.id);if(!s)return;
     if(b.dataset.st==='venter'){b.disabled=true;await guard(S.db.doc('blomster/'+s.id).update({status:'venter',tid:'',qr:'',qrTid:''}));return}
     if(s.lappQr&&erUrl(s.lappQr)){b.disabled=true;await qrLagre(s,b.dataset.st,s.lappQr);tilInterflora(s,b.dataset.st,s.lappQr);return}
