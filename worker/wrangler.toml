@@ -9,8 +9,8 @@ workers_dev = true
 TILLATT_OPPRINNELSE = "https://blomst.uhg.no,https://andreasgrimsgaard.github.io"
 FIREBASE_PROSJEKT = "blomsterkjoring"
 
-# Maks 20 bilder per bruker per minutt.
+# Maks 40 bilder per bruker per minutt (mottak på lageret skanner en lapp med noen sekunders mellomrom).
 [[ratelimits]]
 name = "BEGRENSNING"
 namespace_id = "1001"
-simple = { limit = 20, period = 60 }
+simple = { limit = 40, period = 60 }

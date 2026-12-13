@@ -42,7 +42,7 @@ Flere admins legger du til fra admin-siden under **Administratorer**: skriv navn
 
 ## 5. La Claude lese lappene (15 min)
 
-Claude leser kjørelappene mye sikrere enn telefonen, også i dårlig lys og skjeve bilder. Bildet går via en liten tjeneste hos Cloudflare (gratis), slik at API-nøkkelen aldri ligger i appen. Tjenesten slipper bare inn innloggede sjåfører og admins, og hver bruker kan sende maks 20 bilder i minuttet. Svarer ikke Claude, leser telefonen lappen selv som før.
+Claude leser kjørelappene mye sikrere enn telefonen, også i dårlig lys og skjeve bilder. Bildet går via en liten tjeneste hos Cloudflare (gratis), slik at API-nøkkelen aldri ligger i appen. Tjenesten slipper bare inn innloggede sjåfører og admins, og hver bruker kan sende maks 40 bilder i minuttet. Svarer ikke Claude, leser telefonen lappen selv som før.
 
 **Pris:** ca. 20–30 øre per bilde med Claude Opus 5.5, altså rundt 200–300 kr per 1000 lapper. Betales til Anthropic etter bruk, adskilt fra Claude-abonnementet.
 

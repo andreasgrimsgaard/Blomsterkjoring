@@ -18,6 +18,9 @@ Sjåføren tar bilde av merkelappene på blomstene. Appen leser navn og adresse,
 
 ## Slik virker appen
 
+0. **Mottak på lager:** når blomstene kommer inn, trykker en på «Mottak på lager» og holder lappen under kameraet. Kameraet står på hele tiden. QR-koden gir ordrenummeret, lappen leses for å finne postnummeret, og appen viser sonen med stort nummer i sonens farge. Blomsten registreres som mottatt (samlingen `mottak`, ett dokument per ordrenummer). Skannes samme lapp igjen, vises sonen med en gang. Får appen ikke lest postnummeret, skriver man det inn.
+   Sonene er nabopostnumre slått sammen til omtrent én billast, nummerert i kartrekkefølge fra Siljan i nord til Kragerø i sør. Admin endrer navn, farge, postnumre og rekkefølge under **Admin → Soner og lager** (lagres i `innstillinger/soner`), ser hvor mange blomster som ligger i hver sone, og kan skrive ut ett skilt per sone.
+
 1. **Ny tur:** sjåføren skriver inn navnet sitt og eventuelt området.
 2. **Lapper:** sjåføren tar bilde av lappene. Kjørelappene fra Interflora/Bryns leses etter feltnavnene (Mottaker, Adresse, Postnr/sted, Telefon, Dør/Nabo, Lev.info), og blokken «Utfører» (butikken) hoppes over. QR-koden på lappen gir ordrenummeret, så samme lapp ikke legges inn to ganger. Alt kan rettes eller skrives inn for hånd.
 3. **Adresseoppslag:** adressen slås opp i `adresser.txt`. Søket tåler vanlige forkortelser som «gt.» og «vn.», og små skrivefeil. Finnes ikke gaten, velges den gaten med samme postnummer som ligner mest og har husnummeret, merket «sjekk gatenavnet».
