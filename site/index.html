@@ -100,7 +100,7 @@ th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line)}
 tr.kom th{background:var(--soft);padding-top:10px}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .drop{border:2px dashed var(--line);border-radius:14px;padding:18px;text-align:center;margin:10px 0}
-.rute{margin-top:12px}.retur{background:rgba(0,0,0,.18);border-radius:10px;padding:10px 12px;margin:8px 0}.retur ul{margin:6px 0 0;padding-left:20px}.etpok{padding:8px 12px;font-size:14px}.etpliste{display:flex;flex-direction:column;gap:8px;margin-top:10px;align-items:stretch}.etpliste .chip{text-align:center}.etpbtn{width:100%;justify-content:center}.etph{margin:16px 0 6px;font-size:17px}.rutebtn{width:100%;min-height:64px;font-size:20px}
+.rute{margin-top:12px}.returrad{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.retur{background:rgba(0,0,0,.18);border-radius:10px;padding:10px 12px;margin:8px 0}.retur ul{margin:6px 0 0;padding-left:20px}.etpok{padding:8px 12px;font-size:14px}.etpliste{display:flex;flex-direction:column;gap:8px;margin-top:10px;align-items:stretch}.etpliste .chip{text-align:center}.etpbtn{width:100%;justify-content:center}.etph{margin:16px 0 6px;font-size:17px}.rutebtn{width:100%;min-height:64px;font-size:20px}
 .next .kunher{display:block;margin-top:12px;color:#ffd9dc;font-size:14px;text-decoration:underline;text-align:center}
 .spin{display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 .busy{font-size:14px;color:var(--red);font-weight:600}
@@ -693,7 +693,7 @@ function turView(){
 const siden=iso=>{if(!iso)return'';const m=Math.round((Date.now()-new Date(iso))/60000);return m<1?'nå nettopp':m<60?`${m} min siden`:`${Math.floor(m/60)} t ${m%60} min siden`};
 const klokke=iso=>iso?new Date(iso).toLocaleTimeString('nb-NO',{hour:'2-digit',minute:'2-digit'}):'';
 function oversiktView(){
-  const all=S.blomster,lev=all.filter(b=>b.status==='levert').length,ih=all.filter(b=>b.status==='ikkehjemme').sort(byKommune);
+  let all=S.blomster,lev=all.filter(b=>b.status==='levert').length,ih=all.filter(b=>b.status==='ikkehjemme').sort(byKommune);
   const turer=S.turer.map(t=>{const l=ordered(t.id),d=l.filter(s=>s.status==='levert').length,i=l.filter(s=>s.status==='ikkehjemme').length,left=l.filter(s=>s.status==='venter');
     const sist=l.filter(s=>s.tid).sort((a,b)=>String(b.tid).localeCompare(String(a.tid)))[0];
     const st=!l.length?'Ingen lapper':!t.rutet?'Leser inn lapper':!left.length?'Ferdig':d+i===0?'Klar til å kjøre':'Kjører';
@@ -707,7 +707,7 @@ function oversiktView(){
     <button class="small ghost" data-open="${esc(t.id)}" style="margin-top:6px">Åpne turen</button></div>`).join('');
   return `<p class="note" style="margin-top:8px">Oppdateres av seg selv når sjåførene registrerer leveringer. ${turer.filter(x=>x.st==='Kjører'||x.st==='Klar til å kjøre').length} biler ute nå.</p>
   <h2>Status per tur (${turer.length})</h2>${kort||'<p class="mut">Ingen turer ennå.</p>'}
-  ${ih.length?`<h2>Ikke levert (${ih.length})</h2><p class="note">Disse må kjøres ut på nytt eller ringes.</p>${ih.map(s=>`${tagHtml(s,0,'liste')}<div class="note" style="margin:-4px 0 8px 40px">Sjåfør: ${esc(turNavn(S.turer.find(t=>t.id===s.tur)||{}))} · ${klokke(s.tid)}</div>`).join('')}`:''}
+  ${(ih=ih.filter(b=>!b.returMottatt)).length?`<h2>Ikke levert (${ih.length})</h2><p class="note">Disse må kjøres ut på nytt eller ringes. Når de er kvittert ut under «Retur», forsvinner de herfra.</p>${ih.map(s=>`${tagHtml(s,0,'liste')}<div class="note" style="margin:-4px 0 8px 40px">Sjåfør: ${esc(turNavn(S.turer.find(t=>t.id===s.tur)||{}))} · ${klokke(s.tid)}</div>`).join('')}`:''}
 `}
 function gateView(){
   if(S.gateMode==='admin')return `<h2>Admin</h2><form class="panel" id="adminF"><label for="epost">E-post</label><input id="epost" type="email" autocomplete="username" required value="${esc(S.gateEpost||'')}">
@@ -804,17 +804,21 @@ function rapportView(){
     return Object.keys(km).sort((a,b)=>(a==='Annet')-(b==='Annet')||a.localeCompare(b,'nb')).map(n=>{const r=km[n].sort((a,b)=>a[0].localeCompare(b[0])),sum=f=>r.reduce((x,[,v])=>x+v[f],0);
       return `<tr class="kom"><th colspan="2">${esc(n)}</th><th class="n">${sum('n')}</th><th class="n">${sum('d')}</th><th class="n">${sum('i')}</th></tr>`+r.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v.p)}</td><td class="n">${v.n}</td><td class="n">${v.d}</td><td class="n">${v.i}</td></tr>`).join('')}).join('')})()||'<tr><td colspan="5" class="mut">Ingen blomster registrert ennå.</td></tr>'}</tbody></table></div>`}
 const ADMTAB=[['oversikt','Oversikt'],['retur','Retur'],['rapport','Rapport'],['sjaforer','Sjåfører'],['admins','Admin-brukere'],['slettede','Slettede turer']];
+function sjaforInfo(t){const k=t.eier&&S.koder.find(x=>x.id===t.eier),a=!k&&t.eier&&S.admins.find(x=>x.id===t.eier);const tlf=(k||a||{}).telefon||'';
+  return{navn:(k||a||{}).navn||t.sjafor||'Ukjent sjåfør',tlf}}
 function returView(){
-  const ih=S.blomster.filter(b=>b.status==='ikkehjemme').sort(byKommune),ute=ih.filter(b=>!b.returMottatt),inne=ih.filter(b=>b.returMottatt).sort((a,b)=>String(b.returMottatt).localeCompare(String(a.returMottatt)));
+  // Kvitterte blomster ligger i lokalet for ny utkjøring og vises ikke lenger her.
+  const ute=S.blomster.filter(b=>b.status==='ikkehjemme'&&!b.returMottatt);
   const dato=iso=>iso?new Date(iso).toLocaleString('nb-NO',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
-  const kort=(b,knapp)=>{const t=S.turer.find(x=>x.id===b.tur)||{};return `<div class="panel"><div class="row"><div class="grow"><h3 style="margin:0">${esc(b.navn||'(uten navn)')}</h3>
-   <div>${esc(b.adresse)}, ${esc(b.postnr)} ${esc(b.poststed)}</div>
-   <div class="note">${b.ordrenr?'Ordre '+esc(b.ordrenr)+' · ':''}${b.telefon?'Tlf '+esc(b.telefon)+' · ':''}Sjåfør: ${esc(turNavn(t))}${(+b.forsok||1)>1?` · forsøk ${+b.forsok}`:''}</div>
-   <div class="note">Ikke levert ${dato(b.tid)}${b.returMottatt?` · mottatt ${dato(b.returMottatt)}${b.returAv?' av '+esc(b.returAv):''}`:t.last?' · turen er avsluttet':' · sjåføren kjører fortsatt'}</div></div>${knapp}</div></div>`};
-  return `<h2>Skal tilbake til hentestedet (${ute.length})</h2><p class="note">Blomster som ikke ble levert. Trykk «Kvitter ut» når blomsten er levert tilbake på hentestedet.</p>
-  ${ute.map(b=>kort(b,`<button class="ok" data-act="returinn" data-id="${esc(b.id)}">Kvitter ut</button>`)).join('')||'<p class="mut">Ingen blomster er på vei tilbake.</p>'}
-  <h2>Mottatt, klar for ny utkjøring (${inne.length})</h2><p class="note">Ta bilde av lappen på en ny tur, så flyttes blomsten dit og forsvinner fra denne lista.</p>
-  ${inne.map(b=>kort(b,`<button class="small ghost" data-act="returangre" data-id="${esc(b.id)}">Angre</button>`)).join('')||'<p class="mut">Ingen ennå.</p>'}`}
+  const grp={};for(const b of ute)(grp[b.tur]??=[]).push(b);
+  const turer=Object.keys(grp).map(id=>S.turer.find(t=>t.id===id)||{id,sjafor:''}).sort((a,b)=>(!!b.last)-(!!a.last)||turNavn(a).localeCompare(turNavn(b),'nb'));
+  const angre=S.sistKvittert?`<div class="panel" style="border-color:var(--green)"><div class="row"><div class="grow">Kvittert ut: <b>${esc(S.sistKvittert.navn)}</b></div><button class="small ghost" data-act="returangre" data-id="${esc(S.sistKvittert.id)}">Angre</button></div></div>`:'';
+  return `${angre}<h2>Skal tilbake til hentestedet (${ute.length})</h2><p class="note">Blomster som ikke ble levert, samlet per sjåfør. Trykk «Kvitter ut» når blomsten er levert tilbake. Da forsvinner den fra lista og kan legges i lokalet for ny utkjøring.</p>
+  ${turer.map(t=>{const si=sjaforInfo(t),l=grp[t.id].sort(byKommune);return `<div class="panel retursj"><div class="row" style="align-items:flex-start"><div class="grow"><h3 style="margin:0">${esc(si.navn)}</h3>
+    <div class="note">${esc(turNavn(t))} · ${t.last?'turen er avsluttet, på vei tilbake':'kjører fortsatt'}</div></div>
+    ${si.tlf?`<a class="btn small" href="tel:${esc(tlfNorm(si.tlf))}">Ring ${esc(tlfVis(si.tlf))}</a>`:'<span class="note">Mangler telefonnummer</span>'}</div>
+    <div class="note" style="margin:8px 0 4px"><b>${l.length===1?'1 blomst':l.length+' blomster'} i retur</b></div>
+    ${l.map(b=>`<div class="returrad"><div class="grow"><b>${esc(b.navn||'(uten navn)')}</b><div class="note" style="margin:0">${esc(b.adresse)}, ${esc(b.postnr)} ${esc(b.poststed)}${b.ordrenr?' · ordre '+esc(b.ordrenr):''} · ikke levert ${dato(b.tid)}</div></div><button class="ok small" data-act="returinn" data-id="${esc(b.id)}">Kvitter ut</button></div>`).join('')}</div>`}).join('')||'<p class="mut">Ingen blomster er på vei tilbake.</p>'}`}
 function slettedeView(){
   const l=(S.slettede||[]).slice().sort((a,b)=>String(b.slettet).localeCompare(String(a.slettet)));
   return `<h2>Slettede turer (${l.length})</h2><p class="note">Leveringene på disse turene er ikke med i telleverket, rapporten eller fakturagrunnlaget. Trykk «Gjenopprett» for å ta turen og leveringene tilbake.</p>
@@ -983,8 +987,8 @@ document.addEventListener('click',async e=>{
   if(act==='deltur'&&t){S.confirm=null;go({v:'home'});await guard(S.db.doc('turer/'+t.id).update({slettet:new Date().toISOString(),slettetAv:mittNavn()||''}))}
   if(act==='lastur'&&t){b.disabled=true;await guard(S.db.doc('turer/'+t.id).update({last:new Date().toISOString(),lastAv:mittNavn()||''}));render();return}
   if(act==='laasopp'&&t&&S.role==='admin'){b.disabled=true;await guard(S.db.doc('turer/'+t.id).update({last:'',lastAv:'',opplastAv:mittNavn()||''}));render();return}
-  if(act==='returinn'){b.disabled=true;await guard(S.db.doc('blomster/'+b.dataset.id).update({returMottatt:new Date().toISOString(),returAv:mittNavn()||''}));render();return}
-  if(act==='returangre'){b.disabled=true;await guard(S.db.doc('blomster/'+b.dataset.id).update({returMottatt:'',returAv:''}));render();return}
+  if(act==='returinn'){b.disabled=true;const f=S.blomster.find(x=>x.id===b.dataset.id);S.sistKvittert=f?{id:f.id,navn:f.navn||f.adresse}:null;await guard(S.db.doc('blomster/'+b.dataset.id).update({returMottatt:new Date().toISOString(),returAv:mittNavn()||''}));render();return}
+  if(act==='returangre'){b.disabled=true;S.sistKvittert=null;await guard(S.db.doc('blomster/'+b.dataset.id).update({returMottatt:'',returAv:''}));render();return}
   if(act==='askperm'){S.confirm='perm:'+b.dataset.id;render();return}
   if(act==='permslett'){const id=b.dataset.id;const t=(S.slettede||[]).find(x=>x.id===id);if(!t||!t.slettet)return;b.disabled=true;S.confirm=null;
     for(const f of (S.slettBlomster||[]).filter(x=>x.tur===id))await guard(S.db.doc('blomster/'+f.id).delete());await guard(S.db.doc('turer/'+id).delete());render();return}
