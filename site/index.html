@@ -652,11 +652,11 @@ function lapperView(t,list){
 function ferdigPanel(t,list){const ikke=list.filter(s=>s.status==='ikkehjemme');
   return `<div class="next"><div class="big">Ferdig!</div><p>Alle stopp er registrert.</p>
   ${ikke.length?`<div class="retur"><b>Kjør ${ikke.length===1?'blomsten':`de ${ikke.length} blomstene`} som ikke ble levert tilbake til hentestedet.</b> ${ikke.length===1?'Den':'De'} kjøres ut på nytt senere.<ul>${ikke.map(s=>`<li>${esc(s.navn||'(uten navn)')}, ${esc(s.adresse)}</li>`).join('')}</ul></div>`:'<p>Alle blomstene ble levert. Godt jobbet!</p>'}
-  <button class="pri" data-act="lastur" style="background:#fff;color:var(--redbg);margin-top:6px">Avslutt og lås turen</button>
-  <p class="note" style="color:#ffd9dc;margin:8px 0 0">Når turen er låst, kan ingenting endres. Bare admin kan åpne den igjen.</p></div>`}
+  <button class="pri" data-act="lastur" style="background:#fff;color:var(--redbg);margin-top:6px">Avslutt tur</button>
+  <p class="note" style="color:#ffd9dc;margin:8px 0 0">Når du trykker «Avslutt tur», blir turen låst og kan ikke endres. Bare admin kan åpne den igjen.</p></div>`}
 function lastView(t,list){const d=list.filter(s=>s.status==='levert').length,ikke=list.filter(s=>s.status==='ikkehjemme');
-  return `<div class="panel" style="margin-top:12px"><h3 style="margin:0 0 4px">🔒 Turen er avsluttet og låst</h3>
-  <p class="note" style="margin:0">Låst ${new Date(t.last).toLocaleString('nb-NO',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}${t.lastAv?' av '+esc(t.lastAv):''}. ${d} av ${list.length} levert.</p>
+  return `<div class="panel" style="margin-top:12px"><h3 style="margin:0 0 4px">🔒 Turen er avsluttet</h3>
+  <p class="note" style="margin:0">Avsluttet ${new Date(t.last).toLocaleString('nb-NO',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}${t.lastAv?' av '+esc(t.lastAv):''}. ${d} av ${list.length} levert.</p>
   ${ikke.filter(s=>!s.returMottatt).length?`<p style="margin:8px 0 0"><b>${(n=>n===1?'1 blomst':n+' blomster')(ikke.filter(s=>!s.returMottatt).length)} skal tilbake til hentestedet.</b></p>`:''}
   ${S.role==='admin'?`<button style="margin-top:10px" data-act="laasopp">Lås opp turen</button>`:'<p class="note" style="margin:8px 0 0">Bare admin kan åpne turen igjen.</p>'}</div>
   <h2>Stoppliste</h2>${list.map((s,i)=>tagHtml(s,i,'liste')).join('')}`}
@@ -682,7 +682,7 @@ function turView(){
   const t=tur();if(!t)return `<p class="mut" style="margin-top:20px">Fant ikke turen. Den kan være slettet.</p><button data-go="home">Til alle turer</button>`;
   const list=ordered(t.id);
   return `<div class="row" style="margin-top:18px"><div class="grow"><h2 style="margin:0">${esc(turNavn(t))}</h2></div>
-   ${S.confirm==='tur'||(t.last&&S.role!=='admin')?'':`<button class="small ghost" data-act="asktur">Slett tur</button>`}</div>
+   ${S.confirm==='tur'||S.role!=='admin'?'':`<button class="small ghost" data-act="asktur">Slett tur</button>`}</div>
   ${S.confirm==='tur'?(()=>{const c=tellTur(t.id,S.blomster);return `<div class="panel" style="border-color:var(--red);margin-top:10px"><h3 style="margin:0 0 6px">Slette ${esc(turNavn(t))}?</h3>
    <p style="margin:0">Alle <b>${c.n} leveringer</b> på turen (${c.d} levert, ${c.i} ikke levert) blir <b>fjernet fra telleverket, rapporten og fakturagrunnlaget</b>.</p>
    <p class="note" style="margin:6px 0 0">Turen legges under «Slettede turer» i admin-menyen, og en admin kan gjenopprette den derfra.</p>
@@ -983,8 +983,8 @@ document.addEventListener('click',async e=>{
   if(act==='cancel'){S.edit=null;S.confirm=null;render()}
   if(act==='askdel'){S.confirm=b.dataset.id;render()}
   if(act==='del'){S.edit=null;S.confirm=null;await guard(S.db.doc('blomster/'+b.dataset.id).delete());render()}
-  if(act==='asktur'){S.confirm='tur';render()}
-  if(act==='deltur'&&t){S.confirm=null;go({v:'home'});await guard(S.db.doc('turer/'+t.id).update({slettet:new Date().toISOString(),slettetAv:mittNavn()||''}))}
+  if(act==='asktur'&&S.role==='admin'){S.confirm='tur';render()}
+  if(act==='deltur'&&t&&S.role==='admin'){S.confirm=null;go({v:'home'});await guard(S.db.doc('turer/'+t.id).update({slettet:new Date().toISOString(),slettetAv:mittNavn()||''}))}
   if(act==='lastur'&&t){b.disabled=true;await guard(S.db.doc('turer/'+t.id).update({last:new Date().toISOString(),lastAv:mittNavn()||''}));render();return}
   if(act==='laasopp'&&t&&S.role==='admin'){b.disabled=true;await guard(S.db.doc('turer/'+t.id).update({last:'',lastAv:'',opplastAv:mittNavn()||''}));render();return}
   if(act==='returinn'){b.disabled=true;const f=S.blomster.find(x=>x.id===b.dataset.id);S.sistKvittert=f?{id:f.id,navn:f.navn||f.adresse}:null;await guard(S.db.doc('blomster/'+b.dataset.id).update({returMottatt:new Date().toISOString(),returAv:mittNavn()||''}));render();return}
