@@ -100,6 +100,7 @@ th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line)}
 tr.kom th{background:var(--soft);padding-top:10px}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .drop{border:2px dashed var(--line);border-radius:14px;padding:18px;text-align:center;margin:10px 0}
+.qrhint{display:flex;gap:12px;align-items:center;text-align:left;background:color-mix(in srgb,var(--amber) 16%,transparent);border:2px solid var(--amber);border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:17px;line-height:1.35}.qrhint .ik{flex:none;width:46px;height:46px}.qrhint b{font-size:19px}.qrhint .note{color:inherit;opacity:.85;font-size:14px}
 .rute{margin-top:12px}.returrad{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.retur{background:rgba(0,0,0,.18);border-radius:10px;padding:10px 12px;margin:8px 0}.retur ul{margin:6px 0 0;padding-left:20px}.etpok{padding:8px 12px;font-size:14px}.etpliste{display:flex;flex-direction:column;gap:8px;margin-top:10px;align-items:stretch}.etpliste .chip{text-align:center}.etpbtn{width:100%;justify-content:center}.etph{margin:16px 0 6px;font-size:17px}.rutebtn{width:100%;min-height:64px;font-size:20px}
 .next .kunher{display:block;margin-top:12px;color:#ffd9dc;font-size:14px;text-decoration:underline;text-align:center}
 .spin{display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
@@ -230,7 +231,7 @@ function nyKode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=crypto.getRandomV
 /* Sjåførlenke: ?kode=XXXX-XXXX logger sjåføren rett inn. */
 const adminLenke=(()=>{try{const u=new URL(location.href);if(!u.searchParams.has('admin'))return false;const v=u.searchParams.get('admin')||'',pw=u.searchParams.get('p')||'';u.searchParams.delete('admin');u.searchParams.delete('p');history.replaceState(null,'',u.pathname+u.search+u.hash);return{epost:v,p:pw}}catch{return false}})();
 const lenkeKode=(()=>{try{const u=new URL(location.href),k=normKode(u.searchParams.get('kode'));if(u.searchParams.has('kode')){u.searchParams.delete('kode');history.replaceState(null,'',u.pathname+u.search+u.hash)}return k||null}catch{return null}})();
-const SMS_MAL='Hei {fornavn}! Takk for at du kjører blomster for Urædd Håndball.\n\nÅpne denne lenken på telefonen, så er du logget inn:\n{lenke}\n\nSjåførkoden din er {kode} hvis appen spør etter den.\n\nSlik gjør du:\n1. Trykk «Start ny tur».\n2. Ta bilde av lappen på hver blomst du tar med i bilen.\n3. Trykk «Lag rute» og kjør.\n4. Ved hver dør: trykk «Levert» eller «Ikke levert», og skann QR-koden på lappen.';
+const SMS_MAL='Hei {fornavn}! Takk for at du kjører blomster for Urædd Håndball.\n\nÅpne denne lenken på telefonen, så er du logget inn:\n{lenke}\n\nSjåførkoden din er {kode} hvis appen spør etter den.\n\nSlik gjør du:\n1. Trykk «Start ny tur».\n2. Ta bilde av lappen MED QR-kode på hver blomst du tar med i bilen (hver blomst har to lapper, bruk den med QR-kode).\n3. Trykk «Lag rute» og kjør.\n4. Ved hver dør: trykk «Levert» eller «Ikke levert», og skann QR-koden på lappen.';
 const tlfNorm=t=>{let d=String(t||'').replace(/[^\d+]/g,'');if(d.startsWith('00'))d='+'+d.slice(2);if(/^\d{8}$/.test(d))d='+47'+d;return d.length>=8?d:''};
 const tlfVis=t=>{const d=tlfNorm(t),m=d.match(/^\+47(\d{3})(\d{2})(\d{3})$/);return m?m.slice(1).join(' '):d};
 const appLenke=k=>location.origin+location.pathname.replace(/index\.html$/,'')+'?kode='+visKode(k);
@@ -571,8 +572,8 @@ async function readPhotos(files){
       for(const r of list){const m=qrs.find(k=>r.ordrenr&&ordreFraQr(k)===r.ordrenr)||(list.length===1&&qrs.length===1?qrs[0]:null);if(m){r.lappQr=m;if(!r.ordrenr)r.ordrenr=ordreFraQr(m)}}
       let dup=0;for(const r of list)if(await addStop(q.tur,r)==='dup')dup++;
       const ny=list.length-dup;
-      if(list.length&&(halv.length||usikre))q.bad=true;
-      if(list.length){q.state=(halv.length?`${halv.length} lapp${halv.length>1?'er':''} mangler adresse eller postnummer. Ta et nytt bilde, eller trykk «Rett». `:'')+(usikre&&!halv.length?`Noe var vanskelig å lese på ${usikre>1?usikre+' lapper':'én lapp'}. Sjekk navn og adresse mot lappen. `:'')+(ny?`${ny} lapp${ny>1?'er':''} lagt til. Sjekk at alt stemmer.`:'')+(dup?` ${dup} var allerede lest inn.`:'')}
+      if(list.length&&(halv.length||usikre||!qrs.length))q.bad=true;
+      if(list.length){q.state=(halv.length?`${halv.length} lapp${halv.length>1?'er':''} mangler adresse eller postnummer. Ta et nytt bilde, eller trykk «Rett». `:'')+(usikre&&!halv.length?`Noe var vanskelig å lese på ${usikre>1?usikre+' lapper':'én lapp'}. Sjekk navn og adresse mot lappen. `:'')+(ny?`${ny} lapp${ny>1?'er':''} lagt til. Sjekk at alt stemmer.`:'')+(dup?` ${dup} var allerede lest inn.`:'')+(qrs.length?'':' Fant ingen QR-kode i bildet. Har du tatt bilde av lappen uten QR-kode? Ta nytt bilde av lappen MED QR‑kode.')}
       else if(claude){q.state='Urædd AI fant ingen kjørelapp i bildet. Ta et nytt bilde der hele lappen er synlig, eller skriv inn selv.';q.bad=true}
       else{q.state=erKjorelapp(text)?'fant ikke mottakeren på lappen. Ta et nytt bilde rett ovenfra med hele lappen synlig, gjerne med lommelykt på.':'fant ingen lapp i bildet. Ta et nytt bilde nærmere, med lommelykt på hvis det er mørkt, eller skriv inn selv.';q.bad=true}
       if(claudeFeil)console.warn('Claude-lesing feilet, brukte Tesseract:',claudeFeil);
@@ -708,11 +709,13 @@ function tagHtml(s,i,mode){const geo=s.lat==null?`<span class="chip a">fant ikke
   ${mode==='kjor'?(s.status==='venter'?`<button class="small ok" data-st="levert" data-id="${esc(s.id)}">Levert</button>`:`${s.qr?'':`<button class="small" data-act="skannqr" data-id="${esc(s.id)}">Skann QR</button>`}<button class="small ghost" data-st="venter" data-id="${esc(s.id)}">Angre</button>`):mode==='liste'?'':`<button class="small ghost" data-act="edit" data-id="${esc(s.id)}">Rett</button>`}</div>`;
   if(mode!=='lapper')return `<div class="tag ${esc(s.status)}">${inner}</div>`;
   return `<div class="swipe" data-swipe="${esc(s.id)}"><button class="slett" data-act="swipeslett" data-id="${esc(s.id)}">Slett</button><div class="tag svp ${esc(s.status)}">${inner}</div></div>`}
+const QR_IKON='<svg class="ik" viewBox="0 0 21 21" aria-hidden="true"><rect width="21" height="21" rx="2" fill="#fff"/><g fill="#111"><path d="M2 2h6v6H2zM13 2h6v6h-6zM2 13h6v6H2z"/><path fill="#fff" d="M3 3h4v4H3zM14 3h4v4h-4zM3 14h4v4H3z"/><path d="M4 4h2v2H4zM15 4h2v2h-2zM4 15h2v2H4zM10 2h2v2h-2zM10 6h1v3h-1zM9 10h3v1H9zM13 10h2v2h-2zM17 10h2v2h-2zM10 13h2v2h-2zM14 14h2v2h-2zM12 16h2v3h-2zM16 17h3v2h-3zM10 17h1v2h-1z"/></g></svg>';
+const qrHint=(t='Ta bilde av lappen MED QR‑kode.')=>`<div class="qrhint">${QR_IKON}<div><b>${t}</b><div class="note">Hver blomst har to lapper. Bruk den som har QR-koden, ikke den uten.</div></div></div>`;
 function lapperView(t,list){
   const missing=list.filter(s=>s.lat==null).length;
-  return `<div class="drop"><p style="margin:0 0 10px"><b>Ta bilde av lappene.</b> Telefonen leser navn og adresse, og du kan rette det som blir feil.</p>
+  return `<div class="drop">${qrHint()}<p style="margin:0 0 10px"><b>Ta bilde av lappene.</b> Telefonen leser navn og adresse, og du kan rette det som blir feil.</p>
    <div class="row" style="justify-content:center">${(()=>{const opptatt=S.queue.some(q=>!q.done);return `<button class="pri" data-act="foto" data-inp="cam" ${opptatt?'disabled':''}>${opptatt?'Leser lappen …':'Ta bilde'}</button><button data-act="foto" data-inp="pick" ${opptatt?'disabled':''}>Velg bilder</button>`})()}<button data-act="new">Skriv inn selv</button></div>
-   <p class="note" style="margin:10px 0 0">Ett bilde per lapp gir best resultat. Hold telefonen rett over lappen.</p></div>
+   <p class="note" style="margin:10px 0 0">Ett bilde per lapp gir best resultat. Hold telefonen rett over lappen med QR-kode.</p></div>
   ${S.queue.map(q=>`<div class="${q.bad?'err':'busy'}" style="font-size:15px;margin:6px 0">${q.done?'':'<span class="spin"></span>'}Bilde ${esc(q.nr)}: ${esc(q.state==='venter'?'venter …':q.state==='leser'?'leser lappen … (første gang tar det litt tid)':q.state)}</div>`).join('')}
   ${S.edit?editForm(S.edit==='ny'?null:list.find(s=>s.id===S.edit)):''}
   <div class="row" style="margin:16px 0 4px"><h2 class="grow" style="margin:0">${list.length} blomster i bilen</h2><button class="pri" data-act="route" ${list.length?'':'disabled'}>${t.rutet?'Lag ruten på nytt':'Lag rute'}</button></div>
@@ -1017,7 +1020,7 @@ function mkAnt(){if(!MK)return;const idag=new Date().toDateString(),meg=mittNavn
   const ant=(S.mottak||[]).filter(m=>m.av===meg&&new Date(m.tid).toDateString()===idag).length;
   const e=MK.el.querySelector('#mkAnt');if(e)e.textContent=ant?`Du har tatt imot ${ant} i dag`:''}
 function mkVis(){if(!MK)return;const r=MK.res,el=MK.el,boks=el.querySelector('#mkRes');mkAnt();
-  if(!r){el.style.background='#111';el.style.color='#fff';boks.innerHTML=`<div class="mkstor" style="font-size:22px;opacity:.85">${esc(MK.msg||'Hold lappen under kameraet, med QR-koden synlig.')}</div>`;return}
+  if(!r){el.style.background='#111';el.style.color='#fff';boks.innerHTML=`<div class="mkstor" style="font-size:22px;opacity:.85">${esc(MK.msg||'Hold lappen MED QR-kode under kameraet.')}</div>`;return}
   if(r.leser){el.style.background='#111';el.style.color='#fff';boks.innerHTML=`<div class="mkstor" style="font-size:24px"><span class="spin"></span>${esc(r.leser)}</div><div class="note">Ordre ${esc(r.ordrenr||'?')}</div>`;return}
   const z=soneFor(r.postnr),bg=z?z.farge:'#ffffff',fg=z?tekstPaa(bg):'#111';el.style.background=bg;el.style.color=fg;
   if(r.sporPostnr||!z&&!r.postnr){boks.innerHTML=`<div class="mkstor" style="font-size:26px">${r.postnr?'Fant ikke sone for '+esc(r.postnr):'Fikk ikke lest postnummeret'}</div>
@@ -1051,7 +1054,7 @@ async function mottakStart(){
   if(MK)return;if(S.role!=='admin')lyttMottak();
   const el=document.createElement('div');el.className='qrov mkov';document.body.appendChild(el);MK={el,stopp:false,lokalt:new Map(),sist:''};
   el.innerHTML=`<div class="row"><h3 class="grow" style="margin:0">Mottak på lager</h3><button type="button" class="small" id="mkLukk" style="background:transparent;color:inherit;border-color:currentColor">Lukk</button></div>
-   <div class="mkvid"><video playsinline muted autoplay></video></div>
+   ${qrHint('Bruk lappen MED QR‑kode.')}<div class="mkvid"><video playsinline muted autoplay></video></div>
    <div id="mkRes" class="mkres"></div>
    <div class="row" style="justify-content:center"><button type="button" class="small" id="mkUtenQr" style="background:transparent;color:inherit;border-color:currentColor">Les lappen uten QR</button><span class="note" id="mkAnt" style="color:inherit;opacity:.8"></span></div>`;
   el.querySelector('#mkLukk').addEventListener('click',mkLukk);
@@ -1065,7 +1068,7 @@ async function mottakStart(){
   if(!MK||MK.el!==el){MK?.stream?.getTracks().forEach(t=>t.stop());return}
   try{MK.lås=await navigator.wakeLock?.request('screen')}catch{}
   const v=el.querySelector('video');v.srcObject=MK.stream;try{await v.play()}catch{}
-  MK.msg='Hold lappen under kameraet, med QR-koden synlig.';mkVis();
+  MK.msg='Hold lappen MED QR-kode under kameraet.';mkVis();
   const c=document.createElement('canvas'),cx=c.getContext('2d',{willReadFrequently:true});
   const tikk=async()=>{if(!MK||MK.stopp||MK.el!==el)return;
     if(MK.res?.leser||MK.res?.sporPostnr){setTimeout(tikk,300);return}
