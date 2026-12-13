@@ -105,6 +105,11 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .spin{display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 .busy{font-size:14px;color:var(--red);font-weight:600}
 .err{color:var(--red);font-weight:600}
+.sonechip{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.sonekort{display:flex;gap:14px;align-items:stretch}.sonenr{flex:0 0 64px;border-radius:10px;display:flex;align-items:center;justify-content:center;font:700 40px "Barlow Condensed",sans-serif}
+.mkov{transition:background .25s,color .25s;gap:10px}.mkvid{align-self:center;width:100%;max-width:560px;height:30vh;border-radius:14px;overflow:hidden;background:#000;flex:0 0 auto}.mkvid video{width:100%;height:100%;object-fit:cover;display:block}
+.mkres{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:200px}
+.mknr{font:700 min(34vh,48vw)/0.9 "Barlow Condensed",sans-serif}.mkstor{font:700 clamp(28px,7vw,48px)/1.1 "Barlow Condensed",sans-serif}
 .hide{display:none}
 @media(max-width:480px){h1{font-size:26px}.next .big{font-size:34px}.grid2{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -119,7 +124,7 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS={get(k,d){try{const v=localStorage.getItem('bk_'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('bk_'+k,JSON.stringify(v))}catch{}}};
 const RETUR=(()=>{const r=LS.get('retur',null);return r&&Date.now()-r.t<3600e3?r:null})();
-const S={koder:[],sjaforer:[],admins:[],invitasjoner:[],smsMal:null,smsKo:null,adminMsg:'',role:null,gateMode:'sjafor',db:null,me:null,meg:null,sample:null,turer:[],blomster:[],lager:null,view:LS.get('view',{v:'home'}),tab:RETUR?'kjor':'lapper',retur:RETUR,queue:[],edit:null,confirm:null,loaded:false,slow:false,err:'',adr:null,adrState:'laster',legSize:9,adminTab:LS.get('atab','oversikt')};
+const S={koder:[],sjaforer:[],admins:[],invitasjoner:[],smsMal:null,smsKo:null,adminMsg:'',role:null,gateMode:'sjafor',db:null,me:null,meg:null,sample:null,turer:[],blomster:[],lager:null,view:LS.get('view',{v:'home'}),tab:RETUR?'kjor':'lapper',retur:RETUR,queue:[],edit:null,confirm:null,loaded:false,slow:false,err:'',adr:null,adrState:'laster',legSize:9,adminTab:LS.get('atab','oversikt'),soner:null,mottak:[]};
 
 /* ---------- adresseregister (Kartverket) ---------- */
 const norm=s=>String(s||'').toLowerCase().replace(/\s+/g,' ').trim()
@@ -389,7 +394,9 @@ function start(db){
   const fail=e=>{clearTimeout(t0);S.err='Mistet kontakt med databasen ('+(e?.code||e?.message||'feil')+'). Last siden på nytt.';render()};
   db.collection('turer').onSnapshot(s=>{S.alleTurer=s.docs.map(d=>({id:d.id,...d.data()}));fordelSlettet();if(!s.metadata.fromCache){clearTimeout(t0);S.slow=false}S.loaded=true;render()},fail);
   db.collection('blomster').onSnapshot(s=>{S.alleBlomster=s.docs.map(d=>({id:d.id,...d.data()}));fordelSlettet();render()},fail);
+  db.doc('innstillinger/soner').onSnapshot(s=>{S.soner=s.exists?s.data():null;render()},()=>{});
   if(S.role==='admin'){
+    lyttMottak();
     db.top('koder').onSnapshot(s=>{S.koder=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
     db.top('sjaforer').onSnapshot(s=>{S.sjaforer=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
     db.doc('innstillinger/sms').onSnapshot(s=>{S.smsMal=s.exists?s.data():null;render()},()=>{});
@@ -493,7 +500,7 @@ function parseTags(text){
     const merk=after.filter((x,k)=>x!==tl&&k!==nesteNavn).join(' ');
     out.push({navn:ni>=0?L[ni]:'',adresse:L[ai],postnr:m[1],poststed:tc(m[2].trim()),telefon:tel.trim(),merknad:merk})});
   return out}
-const ordreFraQr=k=>{const m=String(k||'').match(/order\/(\d{5,})|oid=\d*?(\d{7,})\./);return m?(m[1]||''):''};
+const ordreFraQr=k=>{k=String(k||'');const m=k.match(/order\/(\d{5,})/)||k.match(/oid=\d*?(\d{7,})\./);return m?m[1]:''};
 async function lastJsQR(){if(window.jsQR)return;await new Promise((ok,err)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';sc.onload=ok;sc.onerror=err;document.head.appendChild(sc)})}
 async function qrFraBilde(file,info){
   const bmp=file instanceof ImageBitmap?file:await createImageBitmap(file);const found=new Set();
@@ -598,6 +605,68 @@ const rensMerk=m=>String(m||'').replace(/^[\s\-–.;:,]+/,'');
 const turNavn=t=>!t.sjafor&&!t.eier&&t.tildelt===false?'Ikke tildelt sjåfør':(t.sjafor||'Uten navn')+(t.turNr?' · Tur '+t.turNr:'');
 const KOMMUNER=[[3700,3747,'Skien'],[3748,3749,'Siljan'],[3750,3759,'Drangedal'],[3760,3799,'Kragerø'],[3900,3950,'Porsgrunn'],[3951,3979,'Bamble']];
 const kommune=pn=>{const n=+pn;return(KOMMUNER.find(([a,b])=>n>=a&&n<=b)||[0,0,'Annet'])[2]};
+/* ---------- soner på lageret ----------
+   Nabopostnumre er slått sammen til soner som passer til omtrent én billast. Sonene er nummerert
+   i kartrekkefølge (nord til sør), så soner som ligger nær hverandre også står nær hverandre på lageret.
+   Admin kan endre navn, farge og postnumre under «Soner». Lagres i innstillinger/soner. */
+const FARGER=[['Rød','#d62828'],['Blå','#1f5fbf'],['Grønn','#2a9d3f'],['Gul','#f2c200'],['Oransje','#f07f13'],['Lilla','#7b3fb5'],['Rosa','#e85a9b'],['Turkis','#12a6a6'],['Brun','#8a5a2b'],['Lyseblå','#5ab4ea'],['Lime','#9bc53d'],['Grå','#7a7a7a']];
+const fargeNavn=f=>(FARGER.find(x=>x[1]===f)||['Egen farge'])[0];
+const tekstPaa=hex=>{const m=String(hex||'').match(/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);if(!m)return'#fff';const[r,g,b]=m.slice(1).map(x=>parseInt(x,16));return(r*299+g*587+b*114)/1000>150?'#111':'#fff'};
+const SONER_STD=[
+  ['Siljan','3748'],['Skien nord','3721'],['Skien vest','3720 3729 3731 3728'],['Gulset','3718 3723 3726 3727 3741 3742 3743 3744'],
+  ['Skien nordøst','3716 3717 3719'],['Skien sentrum','3714 3715 3722 3724 3725 3747'],['Skien sør','3730 3732 3733 3734 3746'],
+  ['Skien sørøst','3711 3712 3713 3736'],['Skien sør, mot Porsgrunn','3735 3737 3738 3740'],['Skien sørvest og Herre','3739 3965'],
+  ['Porsgrunn nord','3910 3911 3912 3913 3914 3919'],['Porsgrunn sentrum','3915 3916 3917 3918 3920 3921 3922 3924 3925 3933'],
+  ['Porsgrunn øst','3944 3946 3948'],['Porsgrunn sør','3928 3929 3930 3931 3936 3937'],['Porsgrunn ytre sør','3940 3941 3942 3943'],
+  ['Brevik og Langangen','3947 3949 3950'],['Stathelle','3960 3961 3962'],['Langesund','3970'],['Bamble sør','3967'],
+  ['Helle og Sannidal','3766 3790'],['Kragerø by','3770 3772'],['Kragerø øst, Skåtøy og Jomfruland','3780 3781 3783'],['Stabbestad','3788 4990']
+].map(([navn,p],i)=>({navn,farge:FARGER[i%FARGER.length][1],postnr:p.split(' ')}));
+const soner=()=>Array.isArray(S.soner?.liste)&&S.soner.liste.length?S.soner.liste:SONER_STD;
+function soneFor(pn){pn=String(pn||'').trim();if(!/^\d{4}$/.test(pn))return null;const l=soner();const i=l.findIndex(z=>(z.postnr||[]).includes(pn));return i<0?null:{...l[i],nr:i+1}}
+const soneChip=pn=>{const z=soneFor(pn);return z?`<span class="sonechip" style="background:${esc(z.farge)};color:${tekstPaa(z.farge)}">Sone ${z.nr}</span>`:''};
+/* Hva ligger på lageret nå: mottatt, ikke lagt på en tur ennå, pluss retur som er kvittert inn. */
+function lagerStatus(){
+  const paTur=new Set(S.blomster.filter(b=>b.ordrenr).map(b=>b.ordrenr));
+  const per=new Map();const rad=nr=>{if(!per.has(nr))per.set(nr,{mottatt:0,lager:0,retur:0});return per.get(nr)};
+  for(const m of S.mottak||[]){const z=soneFor(m.postnr);const r=rad(z?z.nr:0);r.mottatt++;if(!m.ordrenr||!paTur.has(m.ordrenr))r.lager++}
+  for(const b of S.blomster)if(b.status==='ikkehjemme'&&b.returMottatt&&!b.slettet){const z=soneFor(b.postnr);const r=rad(z?z.nr:0);r.retur++;r.lager++}
+  return per}
+function sonerView(){
+  const l=soner(),st=lagerStatus(),sum=f=>[...st.values()].reduce((a,r)=>a+r[f],0),u=st.get(0);
+  const brukt=new Set(l.flatMap(z=>z.postnr||[]));kjentPostnr('0');const mangler=PNR?[...PNR].filter(p=>!brukt.has(p)).sort():[];
+  const kort=l.map((z,i)=>{const r=st.get(i+1)||{mottatt:0,lager:0,retur:0},fg=tekstPaa(z.farge);
+    if(S.edit==='sone:'+i)return `<form class="panel" id="soneF" data-i="${i}"><h3>Sone ${i+1}</h3>
+      <label for="z_navn">Navn</label><input id="z_navn" value="${esc(z.navn)}" required>
+      <label for="z_farge">Farge</label><select id="z_farge">${FARGER.map(([n,h])=>`<option value="${h}" ${h===z.farge?'selected':''}>${n}</option>`).join('')}${FARGER.some(f=>f[1]===z.farge)?'':`<option value="${esc(z.farge)}" selected>Egen farge</option>`}</select>
+      <label for="z_pnr">Postnumre (skill med mellomrom eller komma)</label><textarea id="z_pnr" rows="3" inputmode="numeric">${esc((z.postnr||[]).join(' '))}</textarea>
+      <p class="note" style="margin:6px 0 0">Et postnummer kan bare ligge i én sone. Legger du det inn her, flyttes det fra sonen det lå i før.</p>
+      <div class="row" style="margin-top:12px"><button class="pri">Lagre</button><button type="button" class="ghost" data-act="cancel">Avbryt</button><span class="grow"></span>
+      ${S.confirm==='sone:'+i?`<button type="button" class="warn" data-act="soneslett" data-i="${i}">Ja, slett sonen</button>`:`<button type="button" class="ghost" data-act="asksoneslett" data-i="${i}">Slett sone</button>`}</div></form>`;
+    return `<div class="panel sonekort"><div class="sonenr" style="background:${esc(z.farge)};color:${fg}">${i+1}</div><div class="grow">
+      <div class="row" style="gap:6px"><h3 class="grow" style="margin:0">${esc(z.navn)}</h3><span class="note">${esc(fargeNavn(z.farge))}</span></div>
+      <div class="note" style="margin:2px 0 6px">${esc((z.postnr||[]).join(', '))||'Ingen postnumre'}</div>
+      <div class="row" style="gap:14px"><span><b class="big" style="font-size:24px">${r.lager}</b> <span class="note">på lager</span></span><span class="note">${r.mottatt} mottatt${r.retur?` · ${r.retur} i retur`:''}</span><span class="grow"></span>
+      <button class="small ghost" data-act="soneopp" data-i="${i}" ${i?'':'disabled'} aria-label="Flytt opp">↑</button><button class="small ghost" data-act="soned" data-i="${i}" ${i<l.length-1?'':'disabled'} aria-label="Flytt ned">↓</button><button class="small ghost" data-act="soneedit" data-i="${i}">Rediger</button></div></div></div>`}).join('');
+  return `<h2>Lageret nå</h2><div class="panel"><div class="row" style="gap:24px"><div><div class="score">${sum('lager')}</div><div class="note">på lager</div></div><div><div class="score">${(S.mottak||[]).length}</div><div class="note">mottatt totalt</div></div><div><div class="score">${sum('retur')}</div><div class="note">retur kvittert inn</div></div></div>
+   <p class="note" style="margin:10px 0 0">«På lager» er blomster som er skannet inn ved mottak og ikke lagt på en tur ennå, pluss retur som er kvittert inn. Når en sone har rundt én billast, kan en sjåfør ta hele sonen.</p>
+   <div class="row" style="margin-top:12px"><button class="pri" data-act="mottak">Start mottak</button><button data-act="skilt">Skriv ut skilt</button></div></div>
+  ${u&&u.lager?`<div class="panel" style="border-color:var(--amber)"><b>${u.lager} blomster har postnummer som ikke er i noen sone.</b> <span class="note">Legg dem på plassen «Uten sone», og legg postnummeret til i riktig sone under.</span></div>`:''}
+  <h2>Soner (${l.length})</h2><p class="note">Sett opp sonene på lageret i denne rekkefølgen, så ligger nabosoner ved siden av hverandre. Trykk ↑ og ↓ for å endre rekkefølgen, da får sonene nye numre.</p>
+  ${kort}
+  <div class="row" style="margin:12px 0"><button data-act="nysone">Legg til sone</button><span class="grow"></span>${S.soner?.liste?(S.confirm==='sonestd'?`<button class="warn" data-act="sonestd">Ja, bruk standardsonene</button><button class="ghost" data-act="cancel">Avbryt</button>`:`<button class="ghost small" data-act="asksonestd">Tilbakestill til standard</button>`):''}</div>
+  ${mangler.length?`<p class="note">Postnumre i adresseregisteret som ikke er i noen sone: ${mangler.join(', ')}.</p>`:''}`}
+async function lagreSoner(liste){S.soner={liste};await guard(S.db.doc('innstillinger/soner').set({liste,endret:new Date().toISOString(),av:mittNavn()||''}));render()}
+function skrivUtSkilt(){
+  const l=soner(),w=window.open('','_blank');if(!w)return;
+  w.document.write(`<!doctype html><html lang="no"><head><meta charset="utf-8"><title>Soneskilt</title><style>
+   @page{size:A4 landscape;margin:12mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;font-family:Arial,Helvetica,sans-serif}
+   .s{height:180mm;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:10mm;page-break-after:always;break-after:page;text-align:center;padding:10mm}
+   .n{font-size:110mm;font-weight:800;line-height:1}.t{font-size:22mm;font-weight:700;margin-top:4mm}.p{font-size:9mm;margin-top:6mm;max-width:250mm}
+   @media screen{body{padding:12px;background:#eee}.s{margin:0 auto 12px;max-width:277mm}}</style></head><body>
+   ${l.map((z,i)=>`<div class="s" style="background:${esc(z.farge)};color:${tekstPaa(z.farge)}"><div class="n">${i+1}</div><div class="t">${esc(z.navn)}</div><div class="p">${esc((z.postnr||[]).join(' · '))}</div></div>`).join('')}
+   <div class="s" style="background:#fff;color:#111;border:3mm dashed #111"><div class="n">?</div><div class="t">Uten sone</div><div class="p">Postnummer som ikke er i noen sone, eller lapper som ikke kunne leses</div></div>
+   <div class="s" style="background:#111;color:#fff"><div class="n" style="font-size:70mm">RETUR</div><div class="t">Kom tilbake fra sjåfør</div><div class="p">Kvitteres ut under Admin → Retur, og legges så i riktig sone</div></div>
+   <script>setTimeout(()=>print(),400)<\/script></body></html>`);w.document.close()}
 const byKommune=(a,b)=>kommune(a.postnr).localeCompare(kommune(b.postnr),'nb')||String(a.postnr||'').localeCompare(String(b.postnr||''))||String(a.adresse||'').localeCompare(String(b.adresse||''),'nb');
 function mittNavn(){return (S.meg?.navn||'').trim()||LS.get('navn','')}
 const stLabel={venter:'',levert:'Levert',ikkehjemme:'Ikke levert'};
@@ -618,6 +687,7 @@ function homeView(){
     return `<button class="tour panel" data-open="${esc(t.id)}"><div class="row"><div class="grow"><h3>${esc(turNavn(t))}</h3><div class="note">${erMin(t)&&!t.rutet&&t.av&&t.av!==minId?'<span class="chip g">Klargjort til deg</span> ':''}${l.length} blomster${erMin(t)?' · din tur':''}</div></div><div class="score" style="font-size:30px">${d}<span class="mut" style="font-size:18px">/${l.length}</span></div></div><div class="bar" style="margin-top:8px"><b style="width:${l.length?d/l.length*100:0}%"></b></div></button>`}).join('');
   const all=S.blomster.length,done=S.blomster.filter(b=>b.status==='levert').length;
   return `${S.role==='admin'?`<button class="btn tour panel" data-go="admin" style="margin-top:16px"><div class="row"><div class="grow"><h3>Admin og lageroversikt</h3><div class="note">Telleverk, sjåfører og SMS, status og administratorer</div></div><span class="big" style="font-size:28px">${S.blomster.filter(b=>b.status==='levert').length}<span class="mut" style="font-size:18px">/${S.blomster.length}</span></span></div></button>`:''}
+  <button class="btn tour panel" data-act="mottak"${S.role==='admin'?'':' style="margin-top:16px"'}><div class="row"><div class="grow"><h3>Mottak på lager</h3><div class="note">Skann lappen når blomsten kommer inn, så ser du hvilken sone den skal i</div></div><span class="big" style="font-size:28px">▣</span></div></button>
   <h2>Ny tur</h2>
   <form class="panel" id="nyTur">${S.role==='admin'&&!S.demo?`<label for="tildel">Sjåfør</label>${tildelSelect('tildel','meg')}<p class="note" style="margin:6px 0 0">Klargjør turen for en sjåfør: ta bilde av lappene nå, så ligger turen klar når sjåføren logger inn. Sjåføren trykker «Lag rute» når turen starter, så starter ruten der sjåføren står.</p>`:fast?`<p style="margin:0 0 4px">Sjåfør: <b>${esc(mine)}</b></p><p class="note" style="margin:0">Turen får navnet <b>${esc(mine)} · Tur ${nesteTurNr(mine)}</b>.</p>`:`<label for="sjafor">Sjåfør</label><input id="sjafor" required value="${esc(mine)}" placeholder="Navnet ditt" autocomplete="name">`}<div class="row" style="margin-top:12px"><button class="pri">Start ny tur</button><span class="note">Deretter tar du bilde av lappene.</span></div></form>
   <h2>Turer</h2>${rows||'<p class="mut">Ingen turer ennå. Start den første over.</p>'}
@@ -803,7 +873,7 @@ function rapportView(){
   ${(()=>{const km={};for(const [k,v] of Object.entries(g))(km[kommune(k)]??=[]).push([k,v]);
     return Object.keys(km).sort((a,b)=>(a==='Annet')-(b==='Annet')||a.localeCompare(b,'nb')).map(n=>{const r=km[n].sort((a,b)=>a[0].localeCompare(b[0])),sum=f=>r.reduce((x,[,v])=>x+v[f],0);
       return `<tr class="kom"><th colspan="2">${esc(n)}</th><th class="n">${sum('n')}</th><th class="n">${sum('d')}</th><th class="n">${sum('i')}</th></tr>`+r.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v.p)}</td><td class="n">${v.n}</td><td class="n">${v.d}</td><td class="n">${v.i}</td></tr>`).join('')}).join('')})()||'<tr><td colspan="5" class="mut">Ingen blomster registrert ennå.</td></tr>'}</tbody></table></div>`}
-const ADMTAB=[['oversikt','Oversikt'],['retur','Retur'],['rapport','Rapport'],['sjaforer','Sjåfører'],['admins','Admin-brukere'],['slettede','Slettede turer']];
+const ADMTAB=[['oversikt','Oversikt'],['soner','Soner og lager'],['retur','Retur'],['rapport','Rapport'],['sjaforer','Sjåfører'],['admins','Admin-brukere'],['slettede','Slettede turer']];
 function sjaforInfo(t){const k=t.eier&&S.koder.find(x=>x.id===t.eier),a=!k&&t.eier&&S.admins.find(x=>x.id===t.eier);const tlf=(k||a||{}).telefon||'';
   return{navn:(k||a||{}).navn||t.sjafor||'Ukjent sjåfør',tlf}}
 function returView(){
@@ -818,7 +888,7 @@ function returView(){
     <div class="note">${esc(turNavn(t))} · ${t.last?'turen er avsluttet, på vei tilbake':'kjører fortsatt'}</div></div>
     ${si.tlf?`<a class="btn small" href="tel:${esc(tlfNorm(si.tlf))}">Ring ${esc(tlfVis(si.tlf))}</a>`:'<span class="note">Mangler telefonnummer</span>'}</div>
     <div class="note" style="margin:8px 0 4px"><b>${l.length===1?'1 blomst':l.length+' blomster'} i retur</b></div>
-    ${l.map(b=>`<div class="returrad"><div class="grow"><b>${esc(b.navn||'(uten navn)')}</b><div class="note" style="margin:0">${esc(b.adresse)}, ${esc(b.postnr)} ${esc(b.poststed)}${b.ordrenr?' · ordre '+esc(b.ordrenr):''} · ikke levert ${dato(b.tid)}</div></div><button class="ok small" data-act="returinn" data-id="${esc(b.id)}">Kvitter ut</button></div>`).join('')}</div>`}).join('')||'<p class="mut">Ingen blomster er på vei tilbake.</p>'}`}
+    ${l.map(b=>`<div class="returrad"><div class="grow"><b>${esc(b.navn||'(uten navn)')}</b> ${soneChip(b.postnr)}<div class="note" style="margin:0">${esc(b.adresse)}, ${esc(b.postnr)} ${esc(b.poststed)}${b.ordrenr?' · ordre '+esc(b.ordrenr):''} · ikke levert ${dato(b.tid)}</div></div><button class="ok small" data-act="returinn" data-id="${esc(b.id)}">Kvitter ut</button></div>`).join('')}</div>`}).join('')||'<p class="mut">Ingen blomster er på vei tilbake.</p>'}`}
 function slettedeView(){
   const l=(S.slettede||[]).slice().sort((a,b)=>String(b.slettet).localeCompare(String(a.slettet)));
   return `<h2>Slettede turer (${l.length})</h2><p class="note">Leveringene på disse turene er ikke med i telleverket, rapporten eller fakturagrunnlaget. Trykk «Gjenopprett» for å ta turen og leveringene tilbake.</p>
@@ -834,7 +904,7 @@ function adminView(){
   if(S.role!=='admin')return `<p class="err" style="margin-top:16px">Bare admin har tilgang til denne siden.</p>`;
   const a=ADMTAB.some(x=>x[0]===S.adminTab)?S.adminTab:'oversikt';
   const meny=`<nav class="tabs admtabs">${ADMTAB.map(([k,n])=>`<button class="${a===k?'on':''}" data-atab="${k}">${n}</button>`).join('')}</nav>`;
-  return meny+(a==='oversikt'?telleverk()+oversiktView():a==='sjaforer'?sjaforerView():a==='admins'?adminerView():a==='slettede'?slettedeView():a==='retur'?returView():rapportView())+(S.demo?'':`<p class="note" style="margin-top:24px"><button class="small ghost" data-act="loggut">Logg ut</button></p>`)}
+  return meny+(a==='oversikt'?telleverk()+oversiktView():a==='sjaforer'?sjaforerView():a==='admins'?adminerView():a==='slettede'?slettedeView():a==='retur'?returView():a==='soner'?sonerView():rapportView())+(S.demo?'':`<p class="note" style="margin-top:24px"><button class="small ghost" data-act="loggut">Logg ut</button></p>`)}
 function lastNedCsv(){
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const st={levert:'Levert',ikkehjemme:'Ikke levert',venter:'Ikke kjørt'};
   const rows=[['Sjåfør','Ordrenr','Mottaker','Adresse','Kommune','Postnr','Poststed','Status','Tidspunkt','Retur mottatt','QR skannet','QR-kode'].map(q).join(';')];
@@ -936,6 +1006,80 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')qrLukk()});
    if(!aktiv)return;const nyÅpen=åpen?dx<40:dx<-48;el.classList.toggle('apen',nyÅpen)});}
 window.addEventListener('pageshow',e=>{if(!e.persisted)return;const r=LS.get('retur',null);if(r&&Date.now()-r.t<3600e3){S.retur=r;S.tab='kjor';S.view={v:'tur',id:r.tur};render()}});
 
+/* ---------- mottak på lageret ----------
+   Kameraet står på hele tiden. Når en ny QR-kode (ordrenummer) dukker opp, leses lappen,
+   postnummeret gir sonen, og sonen vises stort i sonens farge. Blomsten lagres i «mottak». */
+let MK=null;
+const mkLyd=ok=>{try{const a=MK.lyd||(MK.lyd=new (window.AudioContext||window.webkitAudioContext)());const o=a.createOscillator(),g=a.createGain();o.frequency.value=ok?880:330;g.gain.value=.15;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+(ok?.15:.35))}catch{}};
+function mkLukk(){if(!MK)return;MK.stopp=true;MK.stream?.getTracks().forEach(t=>t.stop());MK.lås?.release?.().catch(()=>{});MK.el.remove();MK=null;render()}
+function mkMottatt(ordrenr){return ordrenr?(S.mottak||[]).find(m=>m.ordrenr===ordrenr)||MK?.lokalt.get(ordrenr):null}
+function mkAnt(){if(!MK)return;const idag=new Date().toDateString(),meg=mittNavn()||'';
+  const ant=(S.mottak||[]).filter(m=>m.av===meg&&new Date(m.tid).toDateString()===idag).length;
+  const e=MK.el.querySelector('#mkAnt');if(e)e.textContent=ant?`Du har tatt imot ${ant} i dag`:''}
+function mkVis(){if(!MK)return;const r=MK.res,el=MK.el,boks=el.querySelector('#mkRes');mkAnt();
+  if(!r){el.style.background='#111';el.style.color='#fff';boks.innerHTML=`<div class="mkstor" style="font-size:22px;opacity:.85">${esc(MK.msg||'Hold lappen under kameraet, med QR-koden synlig.')}</div>`;return}
+  if(r.leser){el.style.background='#111';el.style.color='#fff';boks.innerHTML=`<div class="mkstor" style="font-size:24px"><span class="spin"></span>${esc(r.leser)}</div><div class="note">Ordre ${esc(r.ordrenr||'?')}</div>`;return}
+  const z=soneFor(r.postnr),bg=z?z.farge:'#ffffff',fg=z?tekstPaa(bg):'#111';el.style.background=bg;el.style.color=fg;
+  if(r.sporPostnr||!z&&!r.postnr){boks.innerHTML=`<div class="mkstor" style="font-size:26px">${r.postnr?'Fant ikke sone for '+esc(r.postnr):'Fikk ikke lest postnummeret'}</div>
+    <form id="mkPnrF" class="row" style="justify-content:center;margin-top:10px"><input id="mkPnr" inputmode="numeric" maxlength="4" pattern="\\d{4}" placeholder="Postnr" value="${esc(r.postnr||'')}" style="width:9ch;font-size:28px;text-align:center" required><button class="pri" style="min-height:56px">Vis sone</button></form>
+    <div class="note" style="color:inherit;opacity:.8">Skriv postnummeret fra lappen${r.ordrenr?` (ordre ${esc(r.ordrenr)})`:''}.</div>`;
+    const inp=boks.querySelector('#mkPnr');inp.focus();
+    boks.querySelector('#mkPnrF').addEventListener('submit',e=>{e.preventDefault();const p=inp.value.replace(/\D/g,'');if(p.length===4)mkLagre({...r,postnr:p,sporPostnr:false,manuell:true})});return}
+  boks.innerHTML=`<div class="mknr">${z?z.nr:'?'}</div><div class="mkstor">${z?esc(z.navn):'Uten sone'}</div>
+   <div style="font-size:20px;margin-top:6px">${esc(r.postnr)} ${esc(r.poststed||'')}${r.navn?` · ${esc(r.navn)}`:''}</div>
+   <div style="font-size:16px;opacity:.85;margin-top:4px">${r.fra?`Allerede tatt imot ${klokke(r.fra.tid)}${r.fra.av?' av '+esc(r.fra.av):''}`:'Registrert som mottatt'}${r.ordrenr?` · ordre ${esc(r.ordrenr)}`:''}${z?'':'. Legg den på plassen «Uten sone».'}</div>
+   <div class="row" style="justify-content:center;margin-top:12px"><button type="button" class="small" id="mkRett" style="background:transparent;color:inherit;border-color:currentColor">Feil postnummer?</button></div>`;
+  boks.querySelector('#mkRett').addEventListener('click',()=>{MK.res={...r,sporPostnr:true};mkVis()})}
+async function mkLagre(r){
+  const z=soneFor(r.postnr),now=new Date().toISOString();
+  const doc={ordrenr:r.ordrenr||'',navn:r.navn||'',adresse:r.adresse||'',postnr:r.postnr||'',poststed:r.poststed||'',telefon:r.telefon||'',merknad:r.merknad||'',lappQr:r.lappQr||'',sone:z?z.nr:0,soneNavn:z?z.navn:'',tid:r.fra?.tid||now,av:r.fra?.av||mittNavn()||'',...(r.fra?{rettet:now}:{})};
+  if(r.ordrenr)MK?.lokalt.set(r.ordrenr,doc);
+  MK.res={...r,fra:r.fra||null};mkVis();mkLyd(!!z);navigator.vibrate?.(z?120:[80,60,80]);
+  await guard(r.ordrenr?S.db.doc('mottak/'+r.ordrenr).set(doc):S.db.collection('mottak').add(doc))}
+/* Leser lappen fra et stillbilde av videoen. */
+async function mkLes(kode){
+  const v=MK.el.querySelector('video'),c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
+  const ordrenr=ordreFraQr(kode);MK.res={leser:'Leser lappen …',ordrenr};mkVis();
+  let res;try{res=await Promise.race([lesLapp(c,m=>{if(MK?.res?.leser){MK.res.leser=m.replace(/^\w/,x=>x.toUpperCase());mkVis()}}),new Promise((_,f)=>setTimeout(()=>f(new Error('tid')),45000))])}catch(e){res={list:[]}}
+  if(!MK)return;
+  const l=res.list||[];const r=l.find(x=>ordrenr&&x.ordrenr===ordrenr)||l[0]||{};
+  const pn=String(r.postnr||'').replace(/\D/g,'').slice(0,4);
+  const ut={navn:r.navn||'',adresse:r.adresse||'',postnr:pn,poststed:r.poststed||'',telefon:r.telefon||'',merknad:r.merknad||'',ordrenr:ordrenr||r.ordrenr||'',lappQr:kode||''};
+  if(!/^\d{4}$/.test(pn)||!kjentPostnr(pn)){MK.res={...ut,sporPostnr:true};mkLyd(false);mkVis();return}
+  await mkLagre(ut)}
+async function mottakStart(){
+  if(MK)return;if(S.role!=='admin')lyttMottak();
+  const el=document.createElement('div');el.className='qrov mkov';document.body.appendChild(el);MK={el,stopp:false,lokalt:new Map(),sist:''};
+  el.innerHTML=`<div class="row"><h3 class="grow" style="margin:0">Mottak på lager</h3><button type="button" class="small" id="mkLukk" style="background:transparent;color:inherit;border-color:currentColor">Lukk</button></div>
+   <div class="mkvid"><video playsinline muted autoplay></video></div>
+   <div id="mkRes" class="mkres"></div>
+   <div class="row" style="justify-content:center"><button type="button" class="small" id="mkUtenQr" style="background:transparent;color:inherit;border-color:currentColor">Les lappen uten QR</button><span class="note" id="mkAnt" style="color:inherit;opacity:.8"></span></div>`;
+  el.querySelector('#mkLukk').addEventListener('click',mkLukk);
+  el.querySelector('#mkUtenQr').addEventListener('click',()=>{if(MK&&!MK.res?.leser&&MK.el.querySelector('video').readyState>=2){MK.sist='';mkLes('')}});
+  MK.msg='Starter kamera …';mkVis();
+  let det=null;
+  try{if('BarcodeDetector' in window&&(await BarcodeDetector.getSupportedFormats()).includes('qr_code'))det=new BarcodeDetector({formats:['qr_code']})}catch{}
+  if(!det){try{await lastJsQR()}catch{MK.msg='Fikk ikke lastet QR-leseren. Sjekk nettet.';mkVis();return}}
+  try{MK.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
+  catch{if(MK){MK.msg='Fikk ikke tilgang til kameraet. Gi nettsiden lov til å bruke kameraet i nettleseren.';mkVis()}return}
+  if(!MK||MK.el!==el){MK?.stream?.getTracks().forEach(t=>t.stop());return}
+  try{MK.lås=await navigator.wakeLock?.request('screen')}catch{}
+  const v=el.querySelector('video');v.srcObject=MK.stream;try{await v.play()}catch{}
+  MK.msg='Hold lappen under kameraet, med QR-koden synlig.';mkVis();
+  const c=document.createElement('canvas'),cx=c.getContext('2d',{willReadFrequently:true});
+  const tikk=async()=>{if(!MK||MK.stopp||MK.el!==el)return;
+    if(MK.res?.leser||MK.res?.sporPostnr){setTimeout(tikk,300);return}
+    let kode=null;
+    try{if(v.readyState>=2){if(det){const r=await det.detect(v);kode=r[0]?.rawValue||null}
+      else{const w=v.videoWidth,h=v.videoHeight,sc=Math.min(1,1000/Math.max(w,h));c.width=Math.round(w*sc);c.height=Math.round(h*sc);cx.drawImage(v,0,0,c.width,c.height);const r=jsQR(cx.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:'dontInvert'});kode=r?.data||null}}}catch{}
+    if(kode&&kode!==MK.sist){MK.sist=kode;const ordrenr=ordreFraQr(kode),fra=mkMottatt(ordrenr);
+      if(fra&&fra.postnr){navigator.vibrate?.(60);MK.res={...fra,fra};mkLyd(true);mkVis()}
+      else await mkLes(kode)}
+    setTimeout(tikk,det?150:250)};
+  tikk()}
+let mottakLytter=null;
+function lyttMottak(){if(mottakLytter||!S.db)return;mottakLytter=S.db.collection('mottak').onSnapshot(s=>{S.mottak=s.docs.map(d=>({id:d.id,...d.data()}));if(MK)mkAnt();else render()},()=>{})}
+
 /* ---------- hendelser ---------- */
 $('#home').onclick=()=>go({v:'home'});
 document.addEventListener('click',async e=>{
@@ -949,6 +1093,15 @@ document.addEventListener('click',async e=>{
     if(s.lappQr&&erUrl(s.lappQr)){b.disabled=true;await qrLagre(s,b.dataset.st,s.lappQr);tilInterflora(s,b.dataset.st,s.lappQr);return}
     qrSkann(s,b.dataset.st);return}
   const act=b.dataset.act,t=tur();
+  if(act==='mottak'){mottakStart();return}
+  if(act==='skilt'){skrivUtSkilt();return}
+  if(act==='soneedit'){S.edit='sone:'+b.dataset.i;S.confirm=null;render();$('#z_navn')?.focus();return}
+  if(act==='soneopp'||act==='soned'){const l=soner().map(z=>({...z})),i=+b.dataset.i,j=act==='soneopp'?i-1:i+1;if(j<0||j>=l.length)return;[l[i],l[j]]=[l[j],l[i]];S.edit=null;await lagreSoner(l);return}
+  if(act==='nysone'){const l=soner().map(z=>({...z}));l.push({navn:'Ny sone',farge:FARGER[l.length%FARGER.length][1],postnr:[]});await lagreSoner(l);S.edit='sone:'+(l.length-1);render();$('#z_navn')?.select();return}
+  if(act==='asksoneslett'){S.confirm='sone:'+b.dataset.i;render();return}
+  if(act==='soneslett'){const l=soner().filter((z,i)=>i!==+b.dataset.i);S.edit=null;S.confirm=null;await lagreSoner(l);return}
+  if(act==='asksonestd'){S.confirm='sonestd';render();return}
+  if(act==='sonestd'){S.confirm=null;S.edit=null;S.soner=null;await guard(S.db.doc('innstillinger/soner').delete());render();return}
   if(act==='skannqr'){const s=S.blomster.find(x=>x.id===b.dataset.id);if(s)qrSkann(s,s.status);return}
   if(act==='swipeslett'){const id=b.dataset.id;if(S.edit===id)S.edit=null;await guard(S.db.doc('blomster/'+id).delete());const t=tur();if(t?.rutet)await guard(S.db.doc('turer/'+t.id).update({rutet:false}));render();return}
   if(act==='lukkretur'){S.retur=null;LS.set('retur',null);render();return}
@@ -1007,6 +1160,8 @@ document.addEventListener('change',async e=>{if(e.target.id==='cam'||e.target.id
   if(e.target.id==='omtildel'){const t=tur();if(!t)return;const v=valgTilSjafor(e.target.value);e.target.blur();
     await guard(S.db.doc('turer/'+t.id).update({...v,turNr:v.tildelt?nesteTurNr(v.sjafor,v.eier,t.id):null}));render()}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
+  if(f.id==='soneF'){const i=+f.dataset.i,navn=$('#z_navn').value.trim(),farge=$('#z_farge').value,pn=[...new Set(($('#z_pnr').value.match(/\d{4}/g)||[]))];a_blur();if(!navn)return;
+    const l=soner().map((z,k)=>k===i?{navn,farge,postnr:pn}:{...z,postnr:(z.postnr||[]).filter(p=>!pn.includes(p))});S.edit=null;await lagreSoner(l);return}
   if(f.id==='kodeF'){const k=$('#kode').value;a_blur();driverLogin(k);return}
   if(f.id==='byttPwF'){const a=$('#pw1').value,b2=$('#pw2').value;a_blur();byttPassord(a,b2);return}
   if(f.id==='adminF'){const ep=$('#epost').value.trim(),pw=$('#passord').value;a_blur();adminLogin(ep,pw);return}
