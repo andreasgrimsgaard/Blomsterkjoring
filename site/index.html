@@ -607,20 +607,22 @@ const turNavn=t=>!t.sjafor&&!t.eier&&t.tildelt===false?'Ikke tildelt sjåfør':(
 const KOMMUNER=[[3700,3747,'Skien'],[3748,3749,'Siljan'],[3750,3759,'Drangedal'],[3760,3799,'Kragerø'],[3900,3950,'Porsgrunn'],[3951,3979,'Bamble']];
 const kommune=pn=>{const n=+pn;return(KOMMUNER.find(([a,b])=>n>=a&&n<=b)||[0,0,'Annet'])[2]};
 /* ---------- soner på lageret ----------
-   Nabopostnumre er slått sammen til soner som passer til omtrent én billast. Sonene er nummerert
-   i kartrekkefølge (nord til sør), så soner som ligger nær hverandre også står nær hverandre på lageret.
+   Nabopostnumre er slått sammen til soner. Inndelingen er regnet ut fra adresseregisteret: simulerte sesonger
+   (200–1300 blomster, tilfeldige adresser) der turene settes sammen som i turForslag, og sonene er justert til
+   færrest kilometer og turer. Sonene er nummerert langs en sammenhengende vei på kartet, så nabosoner står
+   ved siden av hverandre på lageret.
    Admin kan endre navn, farge og postnumre under «Soner». Lagres i innstillinger/soner. */
 const FARGER=[['Rød','#d62828'],['Blå','#1f5fbf'],['Grønn','#2a9d3f'],['Gul','#f2c200'],['Oransje','#f07f13'],['Lilla','#7b3fb5'],['Rosa','#e85a9b'],['Turkis','#12a6a6'],['Brun','#8a5a2b'],['Lyseblå','#5ab4ea'],['Lime','#9bc53d'],['Grå','#7a7a7a']];
 const fargeNavn=f=>(FARGER.find(x=>x[1]===f)||['Egen farge'])[0];
 const tekstPaa=hex=>{const m=String(hex||'').match(/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);if(!m)return'#fff';const[r,g,b]=m.slice(1).map(x=>parseInt(x,16));return(r*299+g*587+b*114)/1000>150?'#111':'#fff'};
 const SONER_STD=[
-  ['Siljan','3748'],['Skien nord','3721'],['Skien vest','3720 3729 3731 3728'],['Gulset','3718 3723 3726 3727 3741 3742 3743 3744'],
-  ['Skien nordøst','3716 3717 3719'],['Skien sentrum','3714 3715 3722 3724 3725 3747'],['Skien sør','3730 3732 3733 3734 3746'],
-  ['Skien sørøst','3711 3712 3713 3736'],['Skien sør, mot Porsgrunn','3735 3737 3738 3740'],['Skien sørvest og Herre','3739 3965'],
-  ['Porsgrunn nord','3910 3911 3912 3913 3914 3919'],['Porsgrunn sentrum','3915 3916 3917 3918 3920 3921 3922 3924 3925 3933'],
-  ['Porsgrunn øst','3944 3946 3948'],['Porsgrunn sør','3928 3929 3930 3931 3936 3937'],['Porsgrunn ytre sør','3940 3941 3942 3943'],
-  ['Brevik og Langangen','3947 3949 3950'],['Stathelle','3960 3961 3962'],['Langesund','3970'],['Bamble sør','3967'],
-  ['Helle og Sannidal','3766 3790'],['Kragerø by','3770 3772'],['Kragerø øst, Skåtøy og Jomfruland','3780 3781 3783'],['Stabbestad','3788 4990']
+  ['Herre, Skien sørvest og Porsgrunn vest','3739 3920 3922 3965'],['Skien sør','3724 3733 3735 3737 3738 3740'],['Skien sentrum sør','3730 3732 3734 3746'],
+  ['Skien sentrum','3715 3722 3725'],['Skien sentrum nord','3714 3716 3717'],['Gulset','3718 3723 3726 3727 3741 3742 3743 3744'],
+  ['Skien vest','3720 3728 3729 3731'],['Skien nord','3721 3747'],['Siljan og Skien nordøst','3719 3748'],['Skien sørøst','3711 3712 3713 3736'],
+  ['Porsgrunn nord','3910 3911 3912 3913 3914 3919'],['Porsgrunn sentrum','3915 3916 3917 3918 3921 3924 3933'],
+  ['Porsgrunn sør og øst','3925 3928 3929 3930 3936 3937 3946 3948'],['Porsgrunn ytre sør','3931 3940 3941 3942 3943'],
+  ['Brevik og Langangen','3944 3947 3949 3950'],['Stathelle','3960 3962'],['Langesund og Stathelle sør','3961 3970'],['Bamble sør','3967'],
+  ['Kragerø øst, Skåtøy og Jomfruland','3780 3781 3783'],['Kragerø og Helle','3770 3790'],['Kragerø vest','3772'],['Sannidal og Stabbestad','3766 3788 4990']
 ].map(([navn,p],i)=>({navn,farge:FARGER[i%FARGER.length][1],postnr:p.split(' ')}));
 const soner=()=>Array.isArray(S.soner?.liste)&&S.soner.liste.length?S.soner.liste:SONER_STD;
 function soneFor(pn){pn=String(pn||'').trim();if(!/^\d{4}$/.test(pn))return null;const l=soner();const i=l.findIndex(z=>(z.postnr||[]).includes(pn));return i<0?null:{...l[i],nr:i+1}}
@@ -632,6 +634,65 @@ function lagerStatus(){
   for(const m of S.mottak||[]){const z=soneFor(m.postnr);const r=rad(z?z.nr:0);r.mottatt++;if(!m.ordrenr||!paTur.has(m.ordrenr))r.lager++}
   for(const b of S.blomster)if(b.status==='ikkehjemme'&&b.returMottatt&&!b.slettet){const z=soneFor(b.postnr);const r=rad(z?z.nr:0);r.retur++;r.lager++}
   return per}
+/* Blomstene som ligger på lageret nå, én rad per blomst. */
+function lagerListe(){
+  const paTur=new Set(S.blomster.filter(b=>b.ordrenr).map(b=>b.ordrenr)),ut=[];
+  for(const m of S.mottak||[])if(!m.ordrenr||!paTur.has(m.ordrenr))ut.push({rec:m,postnr:String(m.postnr||''),retur:false});
+  for(const b of S.blomster)if(b.status==='ikkehjemme'&&b.returMottatt)ut.push({rec:b,postnr:String(b.postnr||''),retur:true});
+  return ut}
+/* Midtpunktet for hvert postnummer, regnet ut fra adresseregisteret. */
+let PNRC=null;
+function pnrSenter(pn){if(!S.adr)return null;
+  if(!PNRC){const a={};for(const v of S.adr.values())for(const x of v)for(const[la,lo]of x.nums.values()){const s=a[x.p]??={la:0,lo:0,n:0};s.la+=la;s.lo+=lo;s.n++}
+    PNRC={};for(const[p,s]of Object.entries(a))PNRC[p]={lat:s.la/s.n,lon:s.lo/s.n,n:s.n}}
+  return PNRC[pn]||null}
+function senterAv(pnr){let la=0,lo=0,n=0;for(const p of pnr){const c=pnrSenter(p);if(c){la+=c.lat*c.n;lo+=c.lon*c.n;n+=c.n}}return n?{lat:la/n,lon:lo/n}:null}
+const LAGER_POS={lat:59.11661,lon:9.66232}; // Bryns Blomster, Stridsklevringa 32, Porsgrunn
+/* Forslag til turer. Simulering på adressene viste at dette sparer rundt en fjerdedel av turene:
+   1) En sone med mer enn én billast deles på postnummer, i rekkefølge rundt sonen, til fulle billaster.
+   2) Resten settes sammen: start med sonen lengst fra lageret, og legg til nærmeste nabosone
+      (maks 8 km mellom midtpunktene) så lenge det er plass i bilen. */
+function turForslag(kap){
+  kap=Math.max(5,+kap||30);const l=soner(),per=new Map();
+  for(const f of lagerListe()){const z=soneFor(f.postnr);const k=z?z.nr:0;if(!per.has(k))per.set(k,[]);per.get(k).push(f)}
+  const turer=[],enheter=[];
+  const del=(nr,fl,alle)=>({deler:[{nr,alle,postnr:[...new Set(fl.map(f=>f.postnr))].sort(),n:fl.length}],fl,pos:senterAv([...new Set(fl.map(f=>f.postnr))])||senterAv(nr?l[nr-1].postnr||[]:[])});
+  for(const[nr,fl]of per){
+    if(!nr){turer.push({...del(0,fl,true),utenSone:true});continue}
+    if(fl.length<=kap){enheter.push(del(nr,fl,true));continue}
+    const c=senterAv(l[nr-1].postnr||[])||LAGER_POS,grp={};for(const f of fl)(grp[f.postnr]??=[]).push(f);
+    const pn=Object.keys(grp).sort((a,b)=>{const A=pnrSenter(a)||c,B=pnrSenter(b)||c;return Math.atan2(A.lat-c.lat,A.lon-c.lon)-Math.atan2(B.lat-c.lat,B.lon-c.lon)});
+    let cur=[];const ut=[];
+    for(const p of pn){let g=grp[p];while(g.length>kap){ut.push(g.slice(0,kap));g=g.slice(kap)}
+      if(cur.length+g.length>kap){ut.push(cur);cur=[]}cur=cur.concat(g)}
+    if(cur.length)ut.push(cur);
+    ut.forEach((d,i)=>{const e=del(nr,d,false);if(i<ut.length-1||d.length>=kap*.8)turer.push(e);else enheter.push(e)})}
+  const igjen=new Set(enheter);
+  const avst=(a,b)=>a.pos&&b.pos?km(a.pos,b.pos):99;
+  while(igjen.size){
+    const s=[...igjen].reduce((a,b)=>(b.pos?km(b.pos,LAGER_POS):0)>(a.pos?km(a.pos,LAGER_POS):0)?b:a);igjen.delete(s);
+    const t={deler:[...s.deler],fl:[...s.fl],pos:s.pos},med=[s];
+    for(;;){let best=null,bd=1e9;for(const e of igjen){if(t.fl.length+e.fl.length>kap)continue;const d=Math.min(...med.map(m=>avst(m,e)));if(d<=8&&d<bd){bd=d;best=e}}
+      if(!best)break;igjen.delete(best);med.push(best);t.deler.push(...best.deler);t.fl.push(...best.fl)}
+    turer.push(t)}
+  for(const t of turer)t.deler.sort((a,b)=>(a.nr||99)-(b.nr||99));
+  return turer.sort((a,b)=>(!!a.utenSone-!!b.utenSone)||(a.deler[0].nr-b.deler[0].nr))}
+function forslagView(){
+  const kap=+(S.soner?.kapasitet)||30,t=turForslag(kap),l=soner();
+  if(!t.length)return '';
+  const del=d=>{const z=d.nr?l[d.nr-1]:null;return `<div class="row" style="gap:8px;margin:4px 0"><span class="sonechip" style="${z?`background:${esc(z.farge)};color:${tekstPaa(z.farge)}`:'background:var(--line)'}">${z?'Sone '+d.nr:'Uten sone'}</span><span class="grow">${z?esc(z.navn):'Ikke i noen sone'}${d.alle?'':` · bare postnr ${esc(d.postnr.join(', '))}`}</span><b>${d.n}</b></div>`};
+  return `<h2>Forslag til turer (${t.length})</h2><p class="note">Appen slår sammen nabosoner med få blomster til én tur, og deler soner med mer enn én billast på postnummer. Forslagene endrer seg av seg selv når blomster kommer inn eller legges på en tur.</p>
+  <form class="row panel" id="kapF" style="margin:8px 0"><label for="kap" style="margin:0">Blomster per bil</label><input id="kap" type="number" min="5" max="120" inputmode="numeric" value="${kap}" style="width:6em"><button class="small">Lagre</button></form>
+  ${t.map((x,i)=>`<div class="panel"><div class="row"><h3 class="grow" style="margin:0">Tur ${i+1}</h3><span class="big" style="font-size:24px">${x.fl.length}</span><span class="note">blomster</span></div>
+   ${x.deler.map(del).join('')}
+   ${x.utenSone?'<p class="note" style="margin:6px 0 0">Legg postnumrene til i riktig sone under, så kommer de med i forslagene.</p>':S.role!=='admin'?'':S.confirm==='forslag:'+i?`<div class="row" style="margin-top:10px"><label for="fsj" style="margin:0">Sjåfør</label><div class="grow">${tildelSelect('fsj','ingen')}</div></div>
+     <div class="row" style="margin-top:8px"><button class="pri" data-act="lagforslag" data-i="${i}">Lag turen med ${x.fl.length} blomster</button><button class="ghost" data-act="cancel">Avbryt</button></div>`:`<div class="row" style="margin-top:8px"><button class="small" data-act="askforslag" data-i="${i}">Klargjør tur for en sjåfør</button></div>`}</div>`).join('')}`}
+async function lagTurFraForslag(i,valg){
+  const kap=+(S.soner?.kapasitet)||30,x=turForslag(kap)[i];if(!x)return;
+  const v=valgTilSjafor(valg),ref=S.db.collection('turer').doc();
+  await guard(ref.set({...v,turNr:v.tildelt?nesteTurNr(v.sjafor,v.eier):null,av:S.meg?.id||'',rutet:false,opprettet:new Date().toISOString(),fraForslag:x.deler.map(d=>d.nr).join(',')}));
+  for(const f of x.fl){const r=f.rec;await addStop(ref.id,{navn:r.navn,adresse:r.adresse,postnr:r.postnr,poststed:r.poststed,telefon:r.telefon,merknad:r.merknad,ordrenr:r.ordrenr,lappQr:r.lappQr||''})}
+  S.confirm=null;go({v:'tur',id:ref.id});S.tab='lapper';render()}
 function sonerView(){
   const l=soner(),st=lagerStatus(),sum=f=>[...st.values()].reduce((a,r)=>a+r[f],0),u=st.get(0);
   const brukt=new Set(l.flatMap(z=>z.postnr||[]));kjentPostnr('0');const mangler=PNR?[...PNR].filter(p=>!brukt.has(p)).sort():[];
@@ -649,14 +710,15 @@ function sonerView(){
       <div class="row" style="gap:14px"><span><b class="big" style="font-size:24px">${r.lager}</b> <span class="note">på lager</span></span><span class="note">${r.mottatt} mottatt${r.retur?` · ${r.retur} i retur`:''}</span><span class="grow"></span>
       <button class="small ghost" data-act="soneopp" data-i="${i}" ${i?'':'disabled'} aria-label="Flytt opp">↑</button><button class="small ghost" data-act="soned" data-i="${i}" ${i<l.length-1?'':'disabled'} aria-label="Flytt ned">↓</button><button class="small ghost" data-act="soneedit" data-i="${i}">Rediger</button></div></div></div>`}).join('');
   return `<h2>Lageret nå</h2><div class="panel"><div class="row" style="gap:24px"><div><div class="score">${sum('lager')}</div><div class="note">på lager</div></div><div><div class="score">${(S.mottak||[]).length}</div><div class="note">mottatt totalt</div></div><div><div class="score">${sum('retur')}</div><div class="note">retur kvittert inn</div></div></div>
-   <p class="note" style="margin:10px 0 0">«På lager» er blomster som er skannet inn ved mottak og ikke lagt på en tur ennå, pluss retur som er kvittert inn. Når en sone har rundt én billast, kan en sjåfør ta hele sonen.</p>
+   <p class="note" style="margin:10px 0 0">«På lager» er blomster som er skannet inn ved mottak og ikke lagt på en tur ennå, pluss retur som er kvittert inn. Under «Forslag til turer» setter appen sammen billaster av nabosoner.</p>
    <div class="row" style="margin-top:12px"><button class="pri" data-act="mottak">Start mottak</button><button data-act="skilt">Skriv ut skilt</button></div></div>
+  ${forslagView()}
   ${u&&u.lager?`<div class="panel" style="border-color:var(--amber)"><b>${u.lager} blomster har postnummer som ikke er i noen sone.</b> <span class="note">Legg dem på plassen «Uten sone», og legg postnummeret til i riktig sone under.</span></div>`:''}
   <h2>Soner (${l.length})</h2><p class="note">Sett opp sonene på lageret i denne rekkefølgen, så ligger nabosoner ved siden av hverandre. Trykk ↑ og ↓ for å endre rekkefølgen, da får sonene nye numre.</p>
   ${kort}
   <div class="row" style="margin:12px 0"><button data-act="nysone">Legg til sone</button><span class="grow"></span>${S.soner?.liste?(S.confirm==='sonestd'?`<button class="warn" data-act="sonestd">Ja, bruk standardsonene</button><button class="ghost" data-act="cancel">Avbryt</button>`:`<button class="ghost small" data-act="asksonestd">Tilbakestill til standard</button>`):''}</div>
   ${mangler.length?`<p class="note">Postnumre i adresseregisteret som ikke er i noen sone: ${mangler.join(', ')}.</p>`:''}`}
-async function lagreSoner(liste){S.soner={liste};await guard(S.db.doc('innstillinger/soner').set({liste,endret:new Date().toISOString(),av:mittNavn()||''}));render()}
+async function lagreSoner(liste){S.soner={...(S.soner||{}),liste};await guard(S.db.doc('innstillinger/soner').set({liste,...(S.soner.kapasitet?{kapasitet:S.soner.kapasitet}:{}),endret:new Date().toISOString(),av:mittNavn()||''}));render()}
 function skrivUtSkilt(){
   const l=soner(),w=window.open('','_blank');if(!w)return;
   w.document.write(`<!doctype html><html lang="no"><head><meta charset="utf-8"><title>Soneskilt</title><style>
@@ -1098,13 +1160,15 @@ document.addEventListener('click',async e=>{
   const act=b.dataset.act,t=tur();
   if(act==='mottak'){mottakStart();return}
   if(act==='skilt'){skrivUtSkilt();return}
+  if(act==='askforslag'){S.confirm='forslag:'+b.dataset.i;render();return}
+  if(act==='lagforslag'){b.disabled=true;b.textContent='Lager turen …';await lagTurFraForslag(+b.dataset.i,$('#fsj')?.value||'ingen');return}
   if(act==='soneedit'){S.edit='sone:'+b.dataset.i;S.confirm=null;render();$('#z_navn')?.focus();return}
   if(act==='soneopp'||act==='soned'){const l=soner().map(z=>({...z})),i=+b.dataset.i,j=act==='soneopp'?i-1:i+1;if(j<0||j>=l.length)return;[l[i],l[j]]=[l[j],l[i]];S.edit=null;await lagreSoner(l);return}
   if(act==='nysone'){const l=soner().map(z=>({...z}));l.push({navn:'Ny sone',farge:FARGER[l.length%FARGER.length][1],postnr:[]});await lagreSoner(l);S.edit='sone:'+(l.length-1);render();$('#z_navn')?.select();return}
   if(act==='asksoneslett'){S.confirm='sone:'+b.dataset.i;render();return}
   if(act==='soneslett'){const l=soner().filter((z,i)=>i!==+b.dataset.i);S.edit=null;S.confirm=null;await lagreSoner(l);return}
   if(act==='asksonestd'){S.confirm='sonestd';render();return}
-  if(act==='sonestd'){S.confirm=null;S.edit=null;S.soner=null;await guard(S.db.doc('innstillinger/soner').delete());render();return}
+  if(act==='sonestd'){S.confirm=null;S.edit=null;const k=S.soner?.kapasitet;S.soner=k?{kapasitet:k}:null;await guard(k?S.db.doc('innstillinger/soner').set({kapasitet:k}):S.db.doc('innstillinger/soner').delete());render();return}
   if(act==='skannqr'){const s=S.blomster.find(x=>x.id===b.dataset.id);if(s)qrSkann(s,s.status);return}
   if(act==='swipeslett'){const id=b.dataset.id;if(S.edit===id)S.edit=null;await guard(S.db.doc('blomster/'+id).delete());const t=tur();if(t?.rutet)await guard(S.db.doc('turer/'+t.id).update({rutet:false}));render();return}
   if(act==='lukkretur'){S.retur=null;LS.set('retur',null);render();return}
@@ -1163,6 +1227,8 @@ document.addEventListener('change',async e=>{if(e.target.id==='cam'||e.target.id
   if(e.target.id==='omtildel'){const t=tur();if(!t)return;const v=valgTilSjafor(e.target.value);e.target.blur();
     await guard(S.db.doc('turer/'+t.id).update({...v,turNr:v.tildelt?nesteTurNr(v.sjafor,v.eier,t.id):null}));render()}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
+  if(f.id==='kapF'){const k=Math.max(5,Math.min(120,parseInt($('#kap').value)||30));a_blur();S.soner={...(S.soner||{}),kapasitet:k};
+    await guard(S.db.doc('innstillinger/soner').set({...(S.soner.liste?{liste:S.soner.liste}:{}),kapasitet:k,endret:new Date().toISOString(),av:mittNavn()||''}));render();return}
   if(f.id==='soneF'){const i=+f.dataset.i,navn=$('#z_navn').value.trim(),farge=$('#z_farge').value,pn=[...new Set(($('#z_pnr').value.match(/\d{4}/g)||[]))];a_blur();if(!navn)return;
     const l=soner().map((z,k)=>k===i?{navn,farge,postnr:pn}:{...z,postnr:(z.postnr||[]).filter(p=>!pn.includes(p))});S.edit=null;await lagreSoner(l);return}
   if(f.id==='kodeF'){const k=$('#kode').value;a_blur();driverLogin(k);return}
