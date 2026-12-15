@@ -73,6 +73,7 @@ label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px;color:var(-
 .qrov .ramme::after{content:'';position:absolute;inset:18%;border:3px solid #fff;border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.25);pointer-events:none}
 .ifov{padding:10px;gap:8px}.ifov iframe{flex:1;width:100%;min-height:300px;border:0;border-radius:10px;background:#fff}
 .qrov h3{margin:0;font-size:22px}.qrov .note{color:#ddd}.qrov .btn,.qrov button{min-height:52px}
+.las{display:inline-flex;vertical-align:-3px;margin-right:6px}.las svg{width:22px;height:22px}.las.lukket{color:var(--green)}.las.apen{color:var(--mut,#999);opacity:.75}
 .chip.a{background:color-mix(in srgb,var(--amber) 18%,transparent);color:var(--amber)}
 .strip{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0 4px}
 .strip i{width:16px;height:22px;border-radius:2px 5px 5px 2px;background:var(--line);position:relative}
@@ -873,12 +874,14 @@ function valgTilSjafor(v){if(v==='ingen')return{sjafor:'',eier:'',tildelt:false}
   if(v&&v.startsWith('k:')){const k=S.koder.find(x=>x.id===v.slice(2));if(k)return{sjafor:k.navn,eier:k.id,tildelt:true}}
   return{sjafor:mittNavn(),eier:S.meg?.id||'',tildelt:true}}
 function tildelSelect(id,valgt){return `<select id="${id}">${sjaforValg().map(o=>`<option value="${esc(o.v)}" ${o.v===valgt?'selected':''}>${esc(o.navn)}</option>`).join('')}</select>`}
+function lasIkon(t){const l=!!t.last;return `<span class="las ${l?'lukket':'apen'}" title="${l?'Turen er avsluttet og låst':'Turen er åpen'}" aria-label="${l?'Låst':'Åpen'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.2" fill="currentColor" fill-opacity="${l?'.18':'0'}"/>${l?'<path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>':'<path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.7"/>'}<circle cx="12" cy="15.5" r="1.3" fill="currentColor"/></svg></span>`}
+function lasChip(t){return t.last?'<span class="chip g">Avsluttet og låst</span> ':''}
 function homeView(){
   const mine=mittNavn(),fast=!!(S.meg?.navn||'').trim();
   const minId=S.meg?.id||'',erMin=t=>!!minId&&t.eier===minId;
   const vis=synligeTurer(),visId=new Set(vis.map(t=>t.id)),visB=S.blomster.filter(b=>visId.has(b.tur));
   const rows=vis.slice().sort((a,b)=>(S.role!=='admin'?erMin(b)-erMin(a):0)||String(b.opprettet).localeCompare(String(a.opprettet))).map(t=>{const l=stopsOf(t.id),d=l.filter(s=>s.status==='levert').length;
-    return `<button class="tour panel" data-open="${esc(t.id)}"><div class="row"><div class="grow"><h3>${esc(turNavn(t))}</h3><div class="note">${erMin(t)&&!t.rutet&&t.av&&t.av!==minId?'<span class="chip g">Klargjort til deg</span> ':''}${l.length} blomster${erMin(t)?' · din tur':''}</div></div><div class="score" style="font-size:30px">${d}<span class="mut" style="font-size:18px">/${l.length}</span></div></div><div class="bar" style="margin-top:8px"><b style="width:${l.length?d/l.length*100:0}%"></b></div></button>`}).join('');
+    return `<button class="tour panel" data-open="${esc(t.id)}"><div class="row"><div class="grow"><h3>${lasIkon(t)}${esc(turNavn(t))}</h3><div class="note">${lasChip(t)}${erMin(t)&&!t.rutet&&t.av&&t.av!==minId?'<span class="chip g">Klargjort til deg</span> ':''}${l.length} blomster${erMin(t)?' · din tur':''}</div></div><div class="score" style="font-size:30px">${d}<span class="mut" style="font-size:18px">/${l.length}</span></div></div><div class="bar" style="margin-top:8px"><b style="width:${l.length?d/l.length*100:0}%"></b></div></button>`}).join('');
   const all=visB.length,done=visB.filter(b=>b.status==='levert').length;
   return `${S.role==='admin'?`<button class="btn tour panel" data-go="admin" style="margin-top:16px"><div class="row"><div class="grow"><h3>Admin og lageroversikt</h3><div class="note">Telleverk, sjåfører og SMS, status og administratorer</div></div><span class="big" style="font-size:28px">${S.blomster.filter(b=>b.status==='levert').length}<span class="mut" style="font-size:18px">/${S.blomster.length}</span></span></div></button>`:''}
   ${S.role==='admin'?`<button class="btn tour panel" data-act="mottak"><div class="row"><div class="grow"><h3>Mottak på lager</h3><div class="note">Skann lappen når blomsten kommer inn, så ser du hvilken sone den skal i</div></div><span class="big" style="font-size:28px">▣</span></div></button>`:''}
@@ -965,8 +968,8 @@ function oversiktView(){
     const sist=l.filter(s=>s.tid).sort((a,b)=>String(b.tid).localeCompare(String(a.tid)))[0];
     const st=!l.length?'Ingen lapper':!t.rutet?'Leser inn lapper':!left.length?'Ferdig':d+i===0?'Klar til å kjøre':'Kjører';
     return{t,l,d,i,left,sist,st}}).sort((a,b)=>(a.st==='Ferdig')-(b.st==='Ferdig')||String(b.t.opprettet).localeCompare(String(a.t.opprettet)));
-  const kort=turer.map(({t,l,d,i,left,sist,st})=>`<div class="panel"><div class="row"><div class="grow"><h3>${esc(turNavn(t))}</h3>
-    <div class="note"><span class="chip ${st==='Ferdig'?'g':st==='Kjører'?'':'a'}">${st}</span>${sist?` Sist registrert ${klokke(sist.tid)} (${siden(sist.tid)})`:''}</div></div>
+  const kort=turer.map(({t,l,d,i,left,sist,st})=>`<div class="panel"><div class="row"><div class="grow"><h3>${lasIkon(t)}${esc(turNavn(t))}</h3>
+    <div class="note">${t.last?lasChip(t):`<span class="chip ${st==='Ferdig'?'g':st==='Kjører'?'':'a'}">${st}</span>`}${sist?` Sist registrert ${klokke(sist.tid)} (${siden(sist.tid)})`:''}</div></div>
     <div class="score" style="font-size:30px">${d}<span class="mut" style="font-size:18px">/${l.length}</span></div></div>
     <div class="bar" style="margin-top:8px"><b style="width:${l.length?d/l.length*100:0}%"></b></div>
     ${strip(l,t.rutet?left[0]?.id:null)}
