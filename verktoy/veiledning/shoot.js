@@ -52,7 +52,7 @@ const ANN = `window.__ann=(items)=>{document.querySelectorAll('.ann').forEach(e=
   await page.waitForSelector('#nyTur'); await page.waitForFunction(() => __d.S.adrState === 'ok', null, { timeout: 30000 }).catch(() => console.log('adr not ok'));
   await page.waitForTimeout(400);
   await shot('02-start', [{ t: 'Start ny tur', tag: 'button', txt: 'Trykk «Start ny tur» når du har lastet blomster i bilen.' },
-    { sel: '[data-open="forbered"]', pos: 'over', txt: 'Har admin gjort klar en tur til deg, står den her. Trykk på den i stedet.' }]);
+    { sel: '[data-open="forbered"]', txt: 'Har admin gjort klar en tur til deg, står den her. Trykk på den i stedet.' }]);
   await page.click('text=Start ny tur'); await page.waitForSelector('.qrhint');
   await page.waitForTimeout(300);
   await shot('03-ta-bilde', [{ sel: '.qrhint', txt: 'Hver blomst har to lapper. Ta bilde av den med QR-kode.' },
