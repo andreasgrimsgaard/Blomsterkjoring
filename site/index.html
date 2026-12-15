@@ -192,7 +192,11 @@ function legUrl(list){const dest=list[list.length-1],wp=list.slice(0,-1);
   if(wp.length)u+='&waypoints='+encodeURIComponent(wp.map(mapsTarget).join('|'));return u}
 
 /* ---------- data ---------- */
-const tur=()=>S.turer.find(t=>t.id===S.view.id);
+// Sjåfører ser bare sine egne turer (eier = koden deres; eldre turer uten eier matches på navn). Admin ser alle.
+function minTur(t){if(S.role==='admin')return true;const id=S.meg?.id||'',n=String(S.meg?.navn||'').trim().toLowerCase();
+  return (!!id&&t.eier===id)||(!t.eier&&!!n&&String(t.sjafor||'').trim().toLowerCase()===n)}
+const synligeTurer=()=>S.turer.filter(minTur);
+const tur=()=>synligeTurer().find(t=>t.id===S.view.id);
 // Slettede turer (slettet = tidspunkt) holdes utenfor telleverk, rapport og fakturagrunnlag, men kan gjenopprettes.
 function fordelSlettet(){const at=S.alleTurer||[],ab=S.alleBlomster||[];const ut=new Set(at.filter(t=>t.slettet).map(t=>t.id));
   S.turer=at.filter(t=>!t.slettet);S.slettede=at.filter(t=>t.slettet);S.blomster=ab.filter(b=>!ut.has(b.tur));S.slettBlomster=ab.filter(b=>ut.has(b.tur))}
@@ -751,15 +755,16 @@ function tildelSelect(id,valgt){return `<select id="${id}">${sjaforValg().map(o=
 function homeView(){
   const mine=mittNavn(),fast=!!(S.meg?.navn||'').trim();
   const minId=S.meg?.id||'',erMin=t=>!!minId&&t.eier===minId;
-  const rows=S.turer.slice().sort((a,b)=>(S.role!=='admin'?erMin(b)-erMin(a):0)||String(b.opprettet).localeCompare(String(a.opprettet))).map(t=>{const l=stopsOf(t.id),d=l.filter(s=>s.status==='levert').length;
+  const vis=synligeTurer(),visId=new Set(vis.map(t=>t.id)),visB=S.blomster.filter(b=>visId.has(b.tur));
+  const rows=vis.slice().sort((a,b)=>(S.role!=='admin'?erMin(b)-erMin(a):0)||String(b.opprettet).localeCompare(String(a.opprettet))).map(t=>{const l=stopsOf(t.id),d=l.filter(s=>s.status==='levert').length;
     return `<button class="tour panel" data-open="${esc(t.id)}"><div class="row"><div class="grow"><h3>${esc(turNavn(t))}</h3><div class="note">${erMin(t)&&!t.rutet&&t.av&&t.av!==minId?'<span class="chip g">Klargjort til deg</span> ':''}${l.length} blomster${erMin(t)?' · din tur':''}</div></div><div class="score" style="font-size:30px">${d}<span class="mut" style="font-size:18px">/${l.length}</span></div></div><div class="bar" style="margin-top:8px"><b style="width:${l.length?d/l.length*100:0}%"></b></div></button>`}).join('');
-  const all=S.blomster.length,done=S.blomster.filter(b=>b.status==='levert').length;
+  const all=visB.length,done=visB.filter(b=>b.status==='levert').length;
   return `${S.role==='admin'?`<button class="btn tour panel" data-go="admin" style="margin-top:16px"><div class="row"><div class="grow"><h3>Admin og lageroversikt</h3><div class="note">Telleverk, sjåfører og SMS, status og administratorer</div></div><span class="big" style="font-size:28px">${S.blomster.filter(b=>b.status==='levert').length}<span class="mut" style="font-size:18px">/${S.blomster.length}</span></span></div></button>`:''}
   <button class="btn tour panel" data-act="mottak"${S.role==='admin'?'':' style="margin-top:16px"'}><div class="row"><div class="grow"><h3>Mottak på lager</h3><div class="note">Skann lappen når blomsten kommer inn, så ser du hvilken sone den skal i</div></div><span class="big" style="font-size:28px">▣</span></div></button>
   <p class="note" style="margin:14px 0 0"><a href="veiledning.html" target="_blank" rel="noopener" style="color:var(--red);font-weight:600">Slik bruker du appen (veiledning med bilder)</a></p>
   <h2>Ny tur</h2>
   <form class="panel" id="nyTur">${S.role==='admin'&&!S.demo?`<label for="tildel">Sjåfør</label>${tildelSelect('tildel','meg')}<p class="note" style="margin:6px 0 0">Klargjør turen for en sjåfør: ta bilde av lappene nå, så ligger turen klar når sjåføren logger inn. Sjåføren trykker «Lag rute» når turen starter, så starter ruten der sjåføren står.</p>`:fast?`<p style="margin:0 0 4px">Sjåfør: <b>${esc(mine)}</b></p><p class="note" style="margin:0">Turen får navnet <b>${esc(mine)} · Tur ${nesteTurNr(mine)}</b>.</p>`:`<label for="sjafor">Sjåfør</label><input id="sjafor" required value="${esc(mine)}" placeholder="Navnet ditt" autocomplete="name">`}<div class="row" style="margin-top:12px"><button class="pri">Start ny tur</button><span class="note">Deretter tar du bilde av lappene.</span></div></form>
-  <h2>Turer</h2>${rows||'<p class="mut">Ingen turer ennå. Start den første over.</p>'}
+  <h2>${S.role==='admin'?'Turer':'Mine turer'}</h2>${rows||'<p class="mut">Ingen turer ennå. Start den første over.</p>'}
   ${all?`<p class="note">Totalt ${done} av ${all} blomster levert. </p>`:''}
   ${S.demo?`<p class="note"><b>Demomodus:</b> turene lagres bare på denne telefonen til felles lagring er satt opp.</p>`:''}
   ${!S.demo?`<p class="note"><button class="small ghost" data-act="loggut">Logg ut</button></p>`:''}
