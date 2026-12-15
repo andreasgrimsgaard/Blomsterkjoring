@@ -111,6 +111,15 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .mkov{transition:background .25s,color .25s;gap:10px}.mkvid{align-self:center;width:100%;max-width:560px;height:30vh;border-radius:14px;overflow:hidden;background:#000;flex:0 0 auto}.mkvid video{width:100%;height:100%;object-fit:cover;display:block}
 .mkres{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:200px}
 .mknr{font:700 min(34vh,48vw)/0.9 "Barlow Condensed",sans-serif}.mkstor{font:700 clamp(28px,7vw,48px)/1.1 "Barlow Condensed",sans-serif}
+.lkov{gap:10px}.lkvid{position:relative;align-self:center;width:100%;max-width:520px;aspect-ratio:3/4;max-height:58vh;border-radius:14px;overflow:hidden;background:#000;flex:0 0 auto}
+.lkvid video{width:100%;height:100%;aspect-ratio:auto;max-width:none;object-fit:cover;border-radius:0;display:block}
+.lkvid.blits::before{content:'';position:absolute;inset:0;background:#fff;opacity:.7;z-index:2}
+.lkramme{position:absolute;inset:9% 7%;border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.45);pointer-events:none;transition:box-shadow .2s}
+.lkramme i{position:absolute;width:34px;height:34px;border:5px solid #fff;transition:border-color .2s}
+.lkramme i:nth-child(1){top:-3px;left:-3px;border-right:0;border-bottom:0;border-radius:10px 0 0 0}.lkramme i:nth-child(2){top:-3px;right:-3px;border-left:0;border-bottom:0;border-radius:0 10px 0 0}
+.lkramme i:nth-child(3){bottom:-3px;left:-3px;border-right:0;border-top:0;border-radius:0 0 0 10px}.lkramme i:nth-child(4){bottom:-3px;right:-3px;border-left:0;border-top:0;border-radius:0 0 10px 0}
+.lkramme span{position:absolute;left:0;right:0;top:-30px;text-align:center;font-size:14px;font-weight:600;color:#fff;text-shadow:0 1px 3px #000}
+.lkramme.funnet{box-shadow:0 0 0 999px rgba(0,60,25,.45),inset 0 0 0 3px #4fc287}.lkramme.funnet i{border-color:#4fc287}
 .hide{display:none}
 @media(max-width:480px){h1{font-size:26px}.next .big{font-size:34px}.grid2{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -607,11 +616,12 @@ let fotoNr=0,fotoKjorer=false;
 async function readPhotos(files){
   const t=tur();if(!t)return;
   S.queue=S.queue.filter(q=>!q.done);
-  for(const f of files)S.queue.push({nr:++fotoNr,file:f,tur:t.id,state:'venter'});render();
+  for(const f of files)S.queue.push({nr:++fotoNr,file:f.file||f,qrLive:f.qr||'',lk:!!f.lk,tur:t.id,state:'venter'});render();
   if(fotoKjorer)return;fotoKjorer=true;
   try{let q;while((q=S.queue.find(q=>q.state==='venter'))){
     q.state='leser';render();
     try{const {list,text,qrs,claude,claudeFeil}=await lesLapp(q.file,m=>{q.state=m;render()});q.file=null;
+      if(q.qrLive&&!qrs.includes(q.qrLive))qrs.push(q.qrLive);
       const halv=list.filter(r=>!r.adresse||!/^\d{4}$/.test(String(r.postnr||''))),usikre=list.filter(r=>r.usikker).length;
       for(const r of list){const m=qrs.find(k=>r.ordrenr&&ordreFraQr(k)===r.ordrenr)||(list.length===1&&qrs.length===1?qrs[0]:null);if(m){r.lappQr=m;if(!r.ordrenr)r.ordrenr=ordreFraQr(m)}}
       let dup=0;for(const r of list)if(await addStop(q.tur,r)==='dup')dup++;
@@ -898,7 +908,7 @@ const qrHint=(t='Ta bilde av lappen MED QR‑kode.')=>`<div class="qrhint">${QR_
 function lapperView(t,list){
   const missing=list.filter(s=>s.lat==null).length;
   return `<div class="drop">${qrHint()}<p style="margin:0 0 10px"><b>Ta bilde av lappene.</b> Telefonen leser navn og adresse, og du kan rette det som blir feil.</p>
-   <div class="row" style="justify-content:center">${(()=>{const opptatt=S.queue.some(q=>!q.done);return `<button class="pri" data-act="foto" data-inp="cam" ${opptatt?'disabled':''}>${opptatt?'Leser lappen …':'Ta bilde'}</button><button data-act="foto" data-inp="pick" ${opptatt?'disabled':''}>Velg bilder</button>`})()}<button data-act="new">Skriv inn selv</button></div>
+   <div class="row" style="justify-content:center">${(()=>{const opptatt=S.queue.some(q=>!q.done);return `<button class="pri" data-act="foto" data-inp="cam">Ta bilde</button><button data-act="foto" data-inp="pick" ${opptatt?'disabled':''}>Velg bilder</button>`})()}<button data-act="new">Skriv inn selv</button></div>
    <p class="note" style="margin:10px 0 0">Ett bilde per lapp gir best resultat. Hold telefonen rett over lappen med QR-kode.</p></div>
   ${S.queue.map(q=>`<div class="${q.bad?'err':'busy'}" style="font-size:15px;margin:6px 0">${q.done?'':'<span class="spin"></span>'}Bilde ${esc(q.nr)}: ${esc(q.state==='venter'?'venter …':q.state==='leser'?'leser lappen … (første gang tar det litt tid)':q.state)}</div>`).join('')}
   ${S.edit?editForm(S.edit==='ny'?null:list.find(s=>s.id===S.edit)):''}
@@ -1156,7 +1166,7 @@ function render(){
   if(!S.db&&S.loaded){$('#app').innerHTML=h;return}
   if(!S.loaded){$('#app').innerHTML=h+'<p class="mut" style="margin-top:20px">Henter turer …</p>';return}
   h+=S.view.v==='tur'?turView():S.view.v==='admin'||S.view.v==='oversikt'?adminView():homeView();
-  $('#app').innerHTML=h}
+  $('#app').innerHTML=h;lkOppdater()}
 setInterval(()=>{if(S.view.v==='admin')render()},60000);
 document.addEventListener('focusout',()=>setTimeout(()=>{if(S.pending)render()},0));
 
@@ -1195,7 +1205,7 @@ async function qrSkann(s,st){
   qrLukk();const el=document.createElement('div');el.className='qrov';document.body.appendChild(el);QR={el,stopp:false};
   const lbl=st==='levert'?'Levert':'Ikke levert';
   const topp=`<h3>Skann QR-koden på blomsten</h3><div class="note">${esc(s.navn||'')} · ${esc(s.adresse||'')}. Status blir «${lbl}». Koden registrerer leveringen hos Bryns Blomster.</div>`;
-  const bunn=`<div class="row"><button type="button" class="ghost grow" id="qrUten" style="color:#fff;border-color:#888">Registrer uten skanning</button><button type="button" class="ghost" id="qrAvbryt" style="color:#fff;border-color:#888">Avbryt</button></div>`;
+  const bunn=`<button type="button" class="hide" data-lykt style="background:transparent;color:#fff;border-color:#888">Lommelykt</button><div class="row"><button type="button" class="ghost grow" id="qrUten" style="color:#fff;border-color:#888">Registrer uten skanning</button><button type="button" class="ghost" id="qrAvbryt" style="color:#fff;border-color:#888">Avbryt</button></div>`;
   qrVis(topp+`<div class="ramme"><video playsinline muted autoplay></video></div><p class="note" id="qrMsg">Starter kamera …</p>`+bunn);
   const knapper=()=>{el.querySelector('#qrAvbryt')?.addEventListener('click',qrLukk);
     el.querySelector('#qrUten')?.addEventListener('click',async e=>{const b=e.currentTarget;
@@ -1209,7 +1219,7 @@ async function qrSkann(s,st){
   try{QR.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
   catch(e){msg('Fikk ikke tilgang til kameraet. Gi nettsiden lov til å bruke kameraet i nettleseren, eller registrer uten skanning.');return}
   if(!QR||QR.el!==el){QR?.stream?.getTracks().forEach(t=>t.stop());return}
-  kameraFokus(QR.stream);
+  kameraFokus(QR.stream);lyktKnapp(el,QR.stream);
   const v=el.querySelector('video');v.srcObject=QR.stream;try{await v.play()}catch{}
   msg('Hold QR-koden inni rammen.');
   const tikk=async()=>{if(!QR||QR.stopp||QR.el!==el)return;let kode=null;
@@ -1222,7 +1232,70 @@ async function qrSkann(s,st){
 qrFerdigVis(s,st,kode,el);return}
     setTimeout(tikk,150)};
   tikk()}
-document.addEventListener('keydown',e=>{if(e.key==='Escape')qrLukk()});
+/* ---------- lappkamera: ta bilde av lappen med hjelperamme ----------
+   Kameraet åpnes inni appen med en ramme å legge lappen i. Telefonen leter etter QR-koden mens du sikter,
+   og rammen blir grønn når den er funnet. QR-koden som ble sett i sikteren lagres sammen med bildet,
+   så den er med selv om stillbildet blir litt uskarpt. Kameraet står åpent til du trykker «Ferdig». */
+let LK=null;
+function lkLukk(){if(!LK)return;LK.stopp=true;LK.stream?.getTracks().forEach(t=>t.stop());LK.el.remove();LK=null;render()}
+function lyktKnapp(el,stream){const b=el.querySelector('[data-lykt]');if(!b)return;
+  let t=null,cap={};try{t=stream.getVideoTracks()[0];cap=t.getCapabilities?.()||{}}catch{}
+  if(!cap.torch){b.remove();return}
+  b.classList.remove('hide');let på=false;
+  b.addEventListener('click',async()=>{try{await t.applyConstraints({advanced:[{torch:!på}]});på=!på;b.textContent=på?'Slå av lommelykt':'Lommelykt'}catch{b.remove()}})}
+function lkOppdater(){if(!LK)return;const t=LK.tur;
+  const ko=S.queue.filter(q=>q.tur===t&&q.lk).slice(-3).reverse();
+  const l=LK.el.querySelector('#lkKo');if(l)l.innerHTML=ko.map(q=>`<div style="font-size:15px;margin:2px 0;color:${q.bad?'#ffb3a8':q.done?'#8ee0b0':'#ddd'}">${q.done?(q.bad?'⚠ ':'✓ '):'<span class="spin"></span>'}Lapp ${esc(q.nr)}: ${esc(q.state==='venter'?'venter …':q.state==='leser'?'leser lappen …':q.state)}</div>`).join('');
+  const n=S.blomster.filter(b=>b.tur===t).length,a=LK.el.querySelector('#lkAnt');if(a)a.textContent=n?`${n} blomster i bilen`:''}
+function lkStatus(){if(!LK)return;const fersk=LK.qr&&Date.now()-LK.qrTid<1500;
+  LK.el.querySelector('.lkramme')?.classList.toggle('funnet',!!fersk);LK.el.querySelector('#lkTa')?.classList.toggle('ok',!!fersk);
+  const m=LK.el.querySelector('#lkMsg');if(!m)return;
+  m.innerHTML=LK.melding?esc(LK.melding):fersk?'<b style="color:#4fc287">✓ QR-koden er funnet.</b> Hold stille og trykk «Ta bilde».':'Legg <b>hele lappen MED QR-kode</b> inni rammen. Rammen blir grønn når QR-koden er funnet.'}
+async function lkTaBilde(){
+  if(!LK||LK.tar)return;const v=LK.el.querySelector('video');if(!(v.readyState>=2))return;
+  LK.tar=true;const b=LK.el.querySelector('#lkTa');b.disabled=true;b.textContent='Tar bilde …';
+  const qr=LK.qr&&Date.now()-LK.qrTid<2500?LK.qr:'';
+  let fil=null;
+  // Fullt kamerabilde der telefonen støtter det (skarpere enn videoen), ellers et stillbilde av videoen.
+  if(LK.ic)try{fil=await Promise.race([LK.ic.takePhoto(LK.foto||undefined),new Promise((_,f)=>setTimeout(()=>f(new Error('tid')),4000))]);if(!fil?.size)fil=null}catch{fil=null}
+  if(!LK)return;
+  if(!fil){const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
+    fil=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.92))}
+  if(!LK)return;
+  navigator.vibrate?.(qr?80:[60,50,60]);
+  const ramme=LK.el.querySelector('.lkvid');ramme.classList.add('blits');setTimeout(()=>ramme.classList.remove('blits'),180);
+  LK.qr='';LK.qrTid=0;
+  LK.melding=qr?'':'Bildet er tatt, men QR-koden ble ikke sett. Sjekk at det er lappen MED QR-kode.';setTimeout(()=>{if(LK){LK.melding='';lkStatus()}},4000);lkStatus();
+  b.disabled=false;b.textContent='Ta bilde';LK.tar=false;
+  readPhotos([{file:fil,qr,lk:true}])}
+async function lkStart(){
+  const t=tur();if(!t||LK)return;
+  if(!navigator.mediaDevices?.getUserMedia){document.getElementById('cam')?.click();return}
+  const el=document.createElement('div');el.className='qrov lkov';document.body.appendChild(el);LK={el,tur:t.id,stopp:false,qr:'',qrTid:0};
+  el.innerHTML=`<div class="row"><h3 class="grow" style="margin:0">Ta bilde av lappen</h3><button type="button" class="small" id="lkFerdig" style="background:#fff;color:#111">Ferdig</button></div>
+   <div class="lkvid"><video playsinline muted autoplay></video><div class="lkramme"><i></i><i></i><i></i><i></i><span>Hele lappen inni rammen</span></div></div>
+   <p class="note" id="lkMsg" style="margin:0;min-height:2.6em">Starter kamera …</p>
+   <div class="row"><button type="button" id="lkTa" class="pri grow" disabled style="min-height:64px;font-size:22px">Ta bilde</button><button type="button" class="hide" data-lykt style="background:transparent;color:#fff;border-color:#888">Lommelykt</button></div>
+   <div id="lkKo"></div><div class="note" id="lkAnt"></div>
+   <p class="note" style="margin:0">Tips: hold telefonen rett over lappen, ca. 15–25 cm unna, og unngå gjenskinn fra lyset. Bruk lommelykten hvis det er mørkt.</p>`;
+  el.querySelector('#lkFerdig').addEventListener('click',lkLukk);
+  el.querySelector('#lkTa').addEventListener('click',lkTaBilde);
+  lkOppdater();
+  try{LK.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:2560},height:{ideal:1440}},audio:false})}
+  catch{lkLukk();document.getElementById('cam')?.click();return}
+  if(!LK||LK.el!==el){LK?.stream?.getTracks().forEach(t=>t.stop());return}
+  kameraFokus(LK.stream);lyktKnapp(el,LK.stream);
+  try{if('ImageCapture' in window){LK.ic=new ImageCapture(LK.stream.getVideoTracks()[0]);
+    const pc=await LK.ic.getPhotoCapabilities().catch(()=>null);if(pc?.fillLightMode?.includes('off'))LK.foto={fillLightMode:'off'}}}catch{LK.ic=null}
+  const v=el.querySelector('video');v.srcObject=LK.stream;try{await v.play()}catch{}
+  const klar=()=>{if(LK){el.querySelector('#lkTa').disabled=false;lkStatus()}};if(v.readyState>=2)klar();else v.addEventListener('loadeddata',klar,{once:true});
+  const les=await lagQrLeser().catch(()=>null);
+  if(!les){if(LK)LK.melding='';return}
+  const tikk=async()=>{if(!LK||LK.stopp||LK.el!==el)return;
+    if(!LK.tar&&v.readyState>=2){let k=null;try{k=await les(v)}catch{}if(k){LK.qr=k;LK.qrTid=Date.now()}lkStatus()}
+    setTimeout(tikk,200)};
+  tikk()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){qrLukk();lkLukk()}});
 /* sveip til venstre på en lapp for å vise «Slett» */
 {let sw=null;
  const lukkAlle=unntak=>document.querySelectorAll('.swipe.apen').forEach(x=>{if(x!==unntak)x.classList.remove('apen')});
@@ -1340,7 +1413,7 @@ document.addEventListener('click',async e=>{
   if(act==='swipeslett'){const id=b.dataset.id;if(S.edit===id)S.edit=null;await guard(S.db.doc('blomster/'+id).delete());const t=tur();if(t?.rutet)await guard(S.db.doc('turer/'+t.id).update({rutet:false}));render();return}
   if(act==='lukkretur'){S.retur=null;LS.set('retur',null);render();return}
   if(act==='interflora'){e.preventDefault();const s=S.blomster.find(x=>x.id===b.dataset.id);if(s)tilInterflora(s,s.status,s.lappQr||s.qr);return}
-  if(act==='foto'){if(S.queue.some(q=>!q.done))return;document.getElementById(b.dataset.inp)?.click();return}
+  if(act==='foto'){if(b.dataset.inp==='cam'){lkStart();return}if(S.queue.some(q=>!q.done))return;document.getElementById(b.dataset.inp)?.click();return}
   if(act==='gatemode'){S.gateMode=b.dataset.m;S.gateErr='';render();return}
   if(act==='loggut'){loggUt();return}
   if(act==='csv'){lastNedCsv();return}
