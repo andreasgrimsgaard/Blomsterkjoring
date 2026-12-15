@@ -231,15 +231,16 @@ function nyKode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=crypto.getRandomV
 /* Sjåførlenke: ?kode=XXXX-XXXX logger sjåføren rett inn. */
 const adminLenke=(()=>{try{const u=new URL(location.href);if(!u.searchParams.has('admin'))return false;const v=u.searchParams.get('admin')||'',pw=u.searchParams.get('p')||'';u.searchParams.delete('admin');u.searchParams.delete('p');history.replaceState(null,'',u.pathname+u.search+u.hash);return{epost:v,p:pw}}catch{return false}})();
 const lenkeKode=(()=>{try{const u=new URL(location.href),k=normKode(u.searchParams.get('kode'));if(u.searchParams.has('kode')){u.searchParams.delete('kode');history.replaceState(null,'',u.pathname+u.search+u.hash)}return k||null}catch{return null}})();
-const SMS_MAL='Hei {fornavn}! Takk for at du kjører blomster for Urædd Håndball.\n\nOppmøte på lageret: {lager}\n\nÅpne denne lenken på telefonen, så er du logget inn:\n{lenke}\n\nSjåførkoden din er {kode} hvis appen spør etter den.\n\nSlik gjør du:\n1. Trykk «Start ny tur».\n2. Ta bilde av lappen MED QR-kode på hver blomst du tar med i bilen (hver blomst har to lapper, bruk den med QR-kode).\n3. Trykk «Lag rute» og kjør.\n4. Ved hver dør: trykk «Levert» eller «Ikke levert», og skann QR-koden på lappen.';
+const SMS_MAL='Hei {fornavn}! Takk for at du kjører blomster for Urædd Håndball.\n\nOppmøte på lageret: {lager}\n\nÅpne denne lenken på telefonen, så er du logget inn:\n{lenke}\n\nSjåførkoden din er {kode} hvis appen spør etter den.\n\nSlik gjør du:\n1. Trykk «Start ny tur».\n2. Ta bilde av lappen MED QR-kode på hver blomst du tar med i bilen (hver blomst har to lapper, bruk den med QR-kode).\n3. Trykk «Lag rute» og kjør.\n4. Ved hver dør: trykk «Levert» eller «Ikke levert», og skann QR-koden på lappen.\n\nVeiledning med bilder:\n{veiledning}';
 const tlfNorm=t=>{let d=String(t||'').replace(/[^\d+]/g,'');if(d.startsWith('00'))d='+'+d.slice(2);if(/^\d{8}$/.test(d))d='+47'+d;return d.length>=8?d:''};
 const tlfVis=t=>{const d=tlfNorm(t),m=d.match(/^\+47(\d{3})(\d{2})(\d{3})$/);return m?m.slice(1).join(' '):d};
+const veiledningLenke=()=>location.origin+location.pathname.replace(/[^/]*$/,'')+'veiledning.html';
 const appLenke=k=>location.origin+location.pathname.replace(/index\.html$/,'')+'?kode='+visKode(k);
 /* Kartlenke til lageret. Kan endres under SMS-teksten i admin. */
 const LAGER_KART='https://maps.app.goo.gl/j3qbfGuhEu7HGWRQ9';
 const lagerKart=()=>(S.smsMal?.lagerKart??LAGER_KART).trim();
 const medLager=t=>{const l=lagerKart();if(!l)return t.replace(/^.*\{lager\}.*\n?\n?/m,'');return t.includes('{lager}')?t.replaceAll('{lager}',l):t+'\n\nOppmøte på lageret: '+l};
-const smsTekst=k=>medLager(S.smsMal?.tekst||SMS_MAL).replaceAll('{fornavn}',String(k.navn||'').trim().split(/\s+/)[0]||'').replaceAll('{navn}',k.navn||'').replaceAll('{kode}',visKode(k.id)).replaceAll('{lenke}',appLenke(k.id)).replace('Hei !','Hei!');
+const smsTekst=k=>medLager(S.smsMal?.tekst||SMS_MAL).replaceAll('{fornavn}',String(k.navn||'').trim().split(/\s+/)[0]||'').replaceAll('{navn}',k.navn||'').replaceAll('{kode}',visKode(k.id)).replaceAll('{lenke}',appLenke(k.id)).replaceAll('{veiledning}',veiledningLenke()).replace('Hei !','Hei!');
 const smsHref=k=>'sms:'+tlfNorm(k.telefon)+'?body='+encodeURIComponent(smsTekst(k));
 const tidKort=iso=>{const d=new Date(iso);return isNaN(d)?'':d.toLocaleDateString('nb-NO',{day:'numeric',month:'numeric'})+' kl. '+d.toLocaleTimeString('nb-NO',{hour:'2-digit',minute:'2-digit'})};
 const adminAktiv=d=>d.exists&&d.data().aktiv!==false;
@@ -755,6 +756,7 @@ function homeView(){
   const all=S.blomster.length,done=S.blomster.filter(b=>b.status==='levert').length;
   return `${S.role==='admin'?`<button class="btn tour panel" data-go="admin" style="margin-top:16px"><div class="row"><div class="grow"><h3>Admin og lageroversikt</h3><div class="note">Telleverk, sjåfører og SMS, status og administratorer</div></div><span class="big" style="font-size:28px">${S.blomster.filter(b=>b.status==='levert').length}<span class="mut" style="font-size:18px">/${S.blomster.length}</span></span></div></button>`:''}
   <button class="btn tour panel" data-act="mottak"${S.role==='admin'?'':' style="margin-top:16px"'}><div class="row"><div class="grow"><h3>Mottak på lager</h3><div class="note">Skann lappen når blomsten kommer inn, så ser du hvilken sone den skal i</div></div><span class="big" style="font-size:28px">▣</span></div></button>
+  <p class="note" style="margin:14px 0 0"><a href="veiledning.html" target="_blank" rel="noopener" style="color:var(--red);font-weight:600">Slik bruker du appen (veiledning med bilder)</a></p>
   <h2>Ny tur</h2>
   <form class="panel" id="nyTur">${S.role==='admin'&&!S.demo?`<label for="tildel">Sjåfør</label>${tildelSelect('tildel','meg')}<p class="note" style="margin:6px 0 0">Klargjør turen for en sjåfør: ta bilde av lappene nå, så ligger turen klar når sjåføren logger inn. Sjåføren trykker «Lag rute» når turen starter, så starter ruten der sjåføren står.</p>`:fast?`<p style="margin:0 0 4px">Sjåfør: <b>${esc(mine)}</b></p><p class="note" style="margin:0">Turen får navnet <b>${esc(mine)} · Tur ${nesteTurNr(mine)}</b>.</p>`:`<label for="sjafor">Sjåfør</label><input id="sjafor" required value="${esc(mine)}" placeholder="Navnet ditt" autocomplete="name">`}<div class="row" style="margin-top:12px"><button class="pri">Start ny tur</button><span class="note">Deretter tar du bilde av lappene.</span></div></form>
   <h2>Turer</h2>${rows||'<p class="mut">Ingen turer ennå. Start den første over.</p>'}
@@ -894,7 +896,7 @@ function sjaforerView(){
   ${sendAlleKnapper('sjafor')}
   ${rows||'<p class="mut">Ingen sjåfører ennå.</p>'}
   <details class="panel"><summary><b>SMS-teksten</b>${S.smsMal?.tekst?' · egen tekst':''}</summary><form id="smsMalF"><label for="lagerKartInp">Kartlenke til lageret (Google Maps)</label><input id="lagerKartInp" type="url" value="${esc(lagerKart())}" placeholder="https://maps.app.goo.gl/…">
-   <label for="smsMal">Teksten som sendes. {fornavn}, {navn}, {kode}, {lenke} og {lager} (kartlenken) byttes ut for hver sjåfør.</label>
+   <label for="smsMal">Teksten som sendes. {fornavn}, {navn}, {kode}, {lenke}, {lager} (kartlenken) og {veiledning} (lenke til veiledningen) byttes ut for hver sjåfør.</label>
    <textarea id="smsMal" rows="12">${esc(S.smsMal?.tekst||SMS_MAL)}</textarea>
    <div class="row" style="margin-top:10px"><button>Lagre teksten</button>${S.smsMal?.tekst?'<button type="button" class="ghost small" data-act="smsmalreset">Tilbake til standardteksten</button>':''}</div>
    <label>Slik blir den for ${esc(eks.navn||'en sjåfør')}</label><div class="note" style="white-space:pre-wrap;border:1px solid var(--line);border-radius:8px;padding:10px 12px">${esc(smsTekst(eks))}</div></form></details>

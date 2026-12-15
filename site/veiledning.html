@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slik bruker du appen – Blomsterkjøring</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--red:#c8102e;--redbg:#c8102e;--ink:#1d1413;--mut:#6d605d;--line:#e8dedb;--card:#fff8f5;--green:#1f6b45;--amber:#b35c00}
+*{box-sizing:border-box}
+body{margin:0;font:17px/1.5 Barlow,system-ui,sans-serif;color:var(--ink);background:#fff}
+header{background:var(--redbg);color:#fff;padding:28px 20px 24px}
+header .w,main{max-width:980px;margin:0 auto}
+h1,h2,.nr{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
+h1{font-size:38px}
+header p{margin:8px 0 0;font-size:18px;opacity:.95}
+main{padding:8px 20px 48px}
+.kort{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px;margin:20px 0}
+.kort h2{font-size:24px;margin-bottom:6px}
+.kort ol{margin:0;padding-left:22px}.kort li{margin:3px 0}
+.steg{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:28px 24px;margin-top:24px}
+.s{break-inside:avoid;page-break-inside:avoid}
+.s .top{display:flex;gap:12px;align-items:flex-start;margin-bottom:10px}
+.nr{flex:none;width:42px;height:42px;border-radius:50%;background:var(--red);color:#fff;display:flex;align-items:center;justify-content:center;font-size:26px}
+.s h2{font-size:24px}
+.s p{margin:2px 0 0;color:var(--mut);font-size:16px}
+.s img{display:block;width:100%;max-width:340px;margin:0 auto;border-radius:22px;border:6px solid #1d1413;box-shadow:0 8px 24px rgba(0,0,0,.15)}
+.tips{background:#fff4dc;border:2px solid #ffc400;border-radius:14px;padding:14px 18px;margin:32px 0 0}
+.tips h2{font-size:24px;margin-bottom:4px}.tips ul{margin:0;padding-left:20px}.tips li{margin:4px 0}
+footer{color:var(--mut);font-size:14px;text-align:center;margin-top:28px}
+@media print{header{padding:14px 20px}h1{font-size:30px}.steg{grid-template-columns:repeat(3,1fr);gap:18px}.s img{max-width:230px;border-width:4px;box-shadow:none}.s p{font-size:14px}body{font-size:15px}}
+</style>
+</head>
+<body>
+<header><div class="w"><h1>Slik bruker du blomsterappen</h1><p>For sjåfører på blomsterkjøringen til Urædd Håndball. Det tar to minutter å lese.</p></div></header>
+<main>
+<div class="kort"><h2>Kort fortalt</h2><ol>
+<li>Trykk på lenken i SMS-en.</li>
+<li>Trykk «Start ny tur».</li>
+<li>Ta bilde av lappen <b>med QR-kode</b> på hver blomst du tar med.</li>
+<li>Trykk «Lag rute», og kjør etter Google Maps.</li>
+<li>Ved hver dør: trykk «Levert» eller «Ikke levert», og velg alternativ på registreringssiden.</li>
+<li>Til slutt: trykk «Avslutt tur».</li>
+</ol></div>
+
+<div class="steg">
+<section class="s"><div class="top"><div class="nr">1</div><div><h2>Logg inn</h2><p>Trykk på lenken i SMS-en du har fått. Telefonen husker deg etterpå.</p></div></div><img src="veiledning/01-logg-inn.jpg" alt="Innloggingssiden med feltet for sjåførkode" loading="lazy"></section>
+<section class="s"><div class="top"><div class="nr">2</div><div><h2>Start en tur</h2><p>Trykk «Start ny tur». Har admin gjort klar en tur til deg, trykker du på den i stedet.</p></div></div><img src="veiledning/02-start.jpg" alt="Forsiden med knappen Start ny tur" loading="lazy"></section>
+<section class="s"><div class="top"><div class="nr">3</div><div><h2>Ta bilde av lappene</h2><p>Ett bilde per blomst, av lappen med QR-kode. Bruk lommelykt hvis det er mørkt.</p></div></div><img src="veiledning/03-ta-bilde.jpg" alt="Fanen Lapper med knappen Ta bilde" loading="lazy"></section>
+<section class="s"><div class="top"><div class="nr">4</div><div><h2>Sjekk og lag rute</h2><p>Sjekk navn og adresse. Trykk «Lag rute», og si ja når telefonen spør om posisjon.</p></div></div><img src="veiledning/04-sjekk-lapper.jpg" alt="Listen over blomster i bilen og knappen Lag rute" loading="lazy"></section>
+<section class="s"><div class="top"><div class="nr">5</div><div><h2>Kjør</h2><p>Trykk den røde knappen. Google Maps tar deg gjennom inntil 9 stopp om gangen.</p></div></div><img src="veiledning/05-google-maps.jpg" alt="Fanen Kjør med knappen Start etappe 1 i Google Maps" loading="lazy"></section>
+<section class="s"><div class="top"><div class="nr">6</div><div><h2>Ved døra</h2><p>Gå tilbake til appen. Trykk «Levert» eller «Ikke levert».</p></div></div><img src="veiledning/06-ved-doren.jpg" alt="Neste stopp med knappene Levert og Ikke levert" loading="lazy"></section>
+<section class="s"><div class="top"><div class="nr">7</div><div><h2>Registrer leveringen</h2><p>Registreringssiden for Bryns Blomster åpner seg. Velg det som passer, og trykk «Ferdig».</p></div></div><img src="veiledning/07-registrer.jpg" alt="Registreringssiden inne i appen med knappen Ferdig" loading="lazy"></section>
+<section class="s"><div class="top"><div class="nr">8</div><div><h2>Neste etappe</h2><p>Når 9 stopp er registrert, kommer neste etappe. Trykk den røde knappen igjen.</p></div></div><img src="veiledning/08-neste-etappe.jpg" alt="Etappe 1 er fullført og knappen for etappe 2" loading="lazy"></section>
+<section class="s"><div class="top"><div class="nr">9</div><div><h2>Avslutt turen</h2><p>Kjør blomster som ikke ble levert tilbake til hentestedet. Trykk «Avslutt tur».</p></div></div><img src="veiledning/09-avslutt.jpg" alt="Ferdig-kortet med knappen Avslutt tur" loading="lazy"></section>
+<section class="s"><div class="top"><div class="nr" style="background:#1d1413">?</div><div><h2>Ber appen deg skanne QR-koden?</h2><p>Det skjer hvis bildet var av lappen uten QR-kode. Hold QR-koden på blomsten foran kameraet.</p></div></div><img src="veiledning/10-skann-qr.jpg" alt="Kameraet som skanner QR-koden" loading="lazy"></section>
+</div>
+
+<div class="tips"><h2>Greit å vite</h2><ul>
+<li><b>Trykket feil?</b> Trykk «Angre» på stoppet i stopplisten under.</li>
+<li><b>Feil navn eller adresse?</b> Trykk «Rett» under «1. Lapper» før du lager ruten.</li>
+<li><b>Fikk du flere blomster underveis?</b> Ta bilde av dem og trykk «Lag ruten på nytt».</li>
+<li><b>Gul merkelapp «sjekk gatenavnet»</b> betyr at appen ikke fant adressen helt sikkert. Sammenlign med lappen.</li>
+<li><b>Står du fast?</b> Ring den som sendte deg SMS-en.</li>
+</ul></div>
+<footer>Urædd Håndball · Blomsterkjøring for Bryns Blomster · Bildene viser eksempeldata</footer>
+</main>
+</body>
+</html>
