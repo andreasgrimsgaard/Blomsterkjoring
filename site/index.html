@@ -231,11 +231,15 @@ function nyKode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=crypto.getRandomV
 /* Sjåførlenke: ?kode=XXXX-XXXX logger sjåføren rett inn. */
 const adminLenke=(()=>{try{const u=new URL(location.href);if(!u.searchParams.has('admin'))return false;const v=u.searchParams.get('admin')||'',pw=u.searchParams.get('p')||'';u.searchParams.delete('admin');u.searchParams.delete('p');history.replaceState(null,'',u.pathname+u.search+u.hash);return{epost:v,p:pw}}catch{return false}})();
 const lenkeKode=(()=>{try{const u=new URL(location.href),k=normKode(u.searchParams.get('kode'));if(u.searchParams.has('kode')){u.searchParams.delete('kode');history.replaceState(null,'',u.pathname+u.search+u.hash)}return k||null}catch{return null}})();
-const SMS_MAL='Hei {fornavn}! Takk for at du kjører blomster for Urædd Håndball.\n\nÅpne denne lenken på telefonen, så er du logget inn:\n{lenke}\n\nSjåførkoden din er {kode} hvis appen spør etter den.\n\nSlik gjør du:\n1. Trykk «Start ny tur».\n2. Ta bilde av lappen MED QR-kode på hver blomst du tar med i bilen (hver blomst har to lapper, bruk den med QR-kode).\n3. Trykk «Lag rute» og kjør.\n4. Ved hver dør: trykk «Levert» eller «Ikke levert», og skann QR-koden på lappen.';
+const SMS_MAL='Hei {fornavn}! Takk for at du kjører blomster for Urædd Håndball.\n\nOppmøte på lageret: {lager}\n\nÅpne denne lenken på telefonen, så er du logget inn:\n{lenke}\n\nSjåførkoden din er {kode} hvis appen spør etter den.\n\nSlik gjør du:\n1. Trykk «Start ny tur».\n2. Ta bilde av lappen MED QR-kode på hver blomst du tar med i bilen (hver blomst har to lapper, bruk den med QR-kode).\n3. Trykk «Lag rute» og kjør.\n4. Ved hver dør: trykk «Levert» eller «Ikke levert», og skann QR-koden på lappen.';
 const tlfNorm=t=>{let d=String(t||'').replace(/[^\d+]/g,'');if(d.startsWith('00'))d='+'+d.slice(2);if(/^\d{8}$/.test(d))d='+47'+d;return d.length>=8?d:''};
 const tlfVis=t=>{const d=tlfNorm(t),m=d.match(/^\+47(\d{3})(\d{2})(\d{3})$/);return m?m.slice(1).join(' '):d};
 const appLenke=k=>location.origin+location.pathname.replace(/index\.html$/,'')+'?kode='+visKode(k);
-const smsTekst=k=>(S.smsMal?.tekst||SMS_MAL).replaceAll('{fornavn}',String(k.navn||'').trim().split(/\s+/)[0]||'').replaceAll('{navn}',k.navn||'').replaceAll('{kode}',visKode(k.id)).replaceAll('{lenke}',appLenke(k.id)).replace('Hei !','Hei!');
+/* Kartlenke til lageret. Kan endres under SMS-teksten i admin. */
+const LAGER_KART='https://maps.app.goo.gl/j3qbfGuhEu7HGWRQ9';
+const lagerKart=()=>(S.smsMal?.lagerKart??LAGER_KART).trim();
+const medLager=t=>{const l=lagerKart();if(!l)return t.replace(/^.*\{lager\}.*\n?\n?/m,'');return t.includes('{lager}')?t.replaceAll('{lager}',l):t+'\n\nOppmøte på lageret: '+l};
+const smsTekst=k=>medLager(S.smsMal?.tekst||SMS_MAL).replaceAll('{fornavn}',String(k.navn||'').trim().split(/\s+/)[0]||'').replaceAll('{navn}',k.navn||'').replaceAll('{kode}',visKode(k.id)).replaceAll('{lenke}',appLenke(k.id)).replace('Hei !','Hei!');
 const smsHref=k=>'sms:'+tlfNorm(k.telefon)+'?body='+encodeURIComponent(smsTekst(k));
 const tidKort=iso=>{const d=new Date(iso);return isNaN(d)?'':d.toLocaleDateString('nb-NO',{day:'numeric',month:'numeric'})+' kl. '+d.toLocaleTimeString('nb-NO',{hour:'2-digit',minute:'2-digit'})};
 const adminAktiv=d=>d.exists&&d.data().aktiv!==false;
@@ -889,7 +893,8 @@ function sjaforerView(){
    <textarea id="bulk" rows="6" placeholder="Kari Nordmann, 912 34 567&#10;Ola Hansen 98765432"></textarea><div class="row" style="margin-top:10px"><button>Legg til alle</button><span class="note" id="bulkMsg"></span></div></form></details>
   ${sendAlleKnapper('sjafor')}
   ${rows||'<p class="mut">Ingen sjåfører ennå.</p>'}
-  <details class="panel"><summary><b>SMS-teksten</b>${S.smsMal?.tekst?' · egen tekst':''}</summary><form id="smsMalF"><label for="smsMal">Teksten som sendes. {fornavn}, {navn}, {kode} og {lenke} byttes ut for hver sjåfør.</label>
+  <details class="panel"><summary><b>SMS-teksten</b>${S.smsMal?.tekst?' · egen tekst':''}</summary><form id="smsMalF"><label for="lagerKartInp">Kartlenke til lageret (Google Maps)</label><input id="lagerKartInp" type="url" value="${esc(lagerKart())}" placeholder="https://maps.app.goo.gl/…">
+   <label for="smsMal">Teksten som sendes. {fornavn}, {navn}, {kode}, {lenke} og {lager} (kartlenken) byttes ut for hver sjåfør.</label>
    <textarea id="smsMal" rows="12">${esc(S.smsMal?.tekst||SMS_MAL)}</textarea>
    <div class="row" style="margin-top:10px"><button>Lagre teksten</button>${S.smsMal?.tekst?'<button type="button" class="ghost small" data-act="smsmalreset">Tilbake til standardteksten</button>':''}</div>
    <label>Slik blir den for ${esc(eks.navn||'en sjåfør')}</label><div class="note" style="white-space:pre-wrap;border:1px solid var(--line);border-radius:8px;padding:10px 12px">${esc(smsTekst(eks))}</div></form></details>
@@ -1244,6 +1249,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     const r=await leggTilSjaforer(l);render();const m=$('#bulkMsg');if(m)m.textContent=`La til ${r.n} sjåfør${r.n===1?'':'er'}.${r.hopp?` ${r.hopp} hoppet over fordi nummeret finnes fra før.`:''}`;return}
   if(f.id==='smsMalF'||f.id==='adminMalF'){const felt=f.id==='smsMalF'?'tekst':'admin',std=felt==='tekst'?SMS_MAL:ADMIN_MAL,t=$(felt==='tekst'?'#smsMal':'#adminMal').value.trim();a_blur();
     const m={...(S.smsMal||{})};if(t&&t!==std)m[felt]=t;else delete m[felt];
+    if(felt==='tekst'){const lk=($('#lagerKartInp')?.value||'').trim().replace(/[?&]g_st=[^&]*$/,'');if(lk!==LAGER_KART)m.lagerKart=lk;else delete m.lagerKart}
     await guard(Object.keys(m).length?S.db.doc('innstillinger/sms').set(m):S.db.doc('innstillinger/sms').delete());render();return}
   if(f.id==='adminEditF'){const id=f.dataset.id,navn=$('#ae_navn').value.trim(),tlf=tlfNorm($('#ae_tlf').value);a_blur();S.edit=null;
     const a=smsListe('admin').find(x=>x.id===id);const upd={navn,telefon:tlf};if(a&&tlfNorm(a.telefon)!==tlf)upd.smsSendt='';
