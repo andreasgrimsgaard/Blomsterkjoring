@@ -512,9 +512,34 @@ function parseTags(text){
   return out}
 const ordreFraQr=k=>{k=String(k||'');const m=k.match(/order\/(\d{5,})/)||k.match(/oid=\d*?(\d{7,})\./);return m?m[1]:''};
 async function lastJsQR(){if(window.jsQR)return;await new Promise((ok,err)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';sc.onload=ok;sc.onerror=err;document.head.appendChild(sc)})}
+/* QR-leser: telefonens egen (BarcodeDetector) der den finnes, ellers/i tillegg ZXing (wasm). Samsung Internet og mange Android-telefoner
+   har ingen innebygd leser, og jsQR alene finner ikke en liten QR-kode i et helt kamerabilde. jsQR brukes bare hvis ZXing ikke lar seg laste. */
+let ZX=null;
+function lastZxing(){if(!ZX){ZX=(async()=>{if(!window.BarcodeDetectionAPI)await new Promise((ok,err)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/dist/iife/ponyfill.min.js';sc.onload=ok;sc.onerror=err;document.head.appendChild(sc)});
+  return new window.BarcodeDetectionAPI.BarcodeDetector({formats:['qr_code']})})();ZX.catch(()=>{ZX=null})}return ZX}
+async function lagQrLeser(){
+  let nat=null;try{if('BarcodeDetector' in window&&(await BarcodeDetector.getSupportedFormats()).includes('qr_code'))nat=new BarcodeDetector({formats:['qr_code']})}catch{}
+  let zx=null;try{zx=await lastZxing()}catch{}
+  if(!zx)try{await lastJsQR()}catch{}
+  if(!nat&&!zx&&!window.jsQR)return null;
+  const c=document.createElement('canvas'),cx=c.getContext('2d',{willReadFrequently:true});let n=0;
+  return async v=>{n++;const w=v.videoWidth,h=v.videoHeight;if(!w||!h)return null;
+    if(nat&&(!zx||n%2)){try{const r=await nat.detect(v);if(r[0]?.rawValue)return r[0].rawValue}catch{}if(zx)return null}
+    if(zx){try{const r=await zx.detect(v);return r[0]?.rawValue||null}catch{return null}}
+    if(!window.jsQR)return null;
+    /* annenhver gang hele bildet nedskalert og midten i full oppløsning, så også små koder blir store nok */
+    let sx=0,sy=0,sw=w,sh=h,sc=Math.min(1,1000/Math.max(w,h));
+    if(n%2===0){sw=Math.min(w,900);sh=Math.min(h,900);sx=(w-sw)/2;sy=(h-sh)/2;sc=1}
+    c.width=Math.round(sw*sc);c.height=Math.round(sh*sc);cx.drawImage(v,sx,sy,sw,sh,0,0,c.width,c.height);
+    return jsQR(cx.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:'dontInvert'})?.data||null}}
+/* be kameraet om kontinuerlig autofokus der det går (mange Samsung-telefoner står ellers på fast fokus i nettleseren) */
+function kameraFokus(stream){try{const t=stream.getVideoTracks()[0],cap=t.getCapabilities?.()||{};
+  if(cap.focusMode?.includes('continuous'))t.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{})}catch{}}
 async function qrFraBilde(file,info){
   const bmp=file instanceof ImageBitmap?file:await createImageBitmap(file);const found=new Set();
   try{if('BarcodeDetector' in window){const d=new BarcodeDetector({formats:['qr_code']});for(const r of await d.detect(bmp)){found.add(r.rawValue);if(info&&r.boundingBox)info.box=[r.boundingBox.x,r.boundingBox.y,r.boundingBox.width,r.boundingBox.height]}}}catch{}
+  if(found.size)return[...found];
+  try{const zx=await lastZxing();for(const r of await zx.detect(bmp)){found.add(r.rawValue);if(info&&r.boundingBox)info.box=[r.boundingBox.x,r.boundingBox.y,r.boundingBox.width,r.boundingBox.height]}}catch{}
   if(found.size)return[...found];
   await lastJsQR();
   for(const max of [1600,2400,1000]){const sc=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
@@ -1049,26 +1074,24 @@ async function qrSkann(s,st){
       b.dataset.sikker=1;b.textContent='Ja, registrer uten QR (husk å skanne den senere)';b.style.borderColor='#f2a33a';b.style.color='#f2a33a'})};
   knapper();
   const msg=t=>{const m=el.querySelector('#qrMsg');if(m)m.textContent=t};
-  let det=null;
-  try{if('BarcodeDetector' in window&&(await BarcodeDetector.getSupportedFormats()).includes('qr_code'))det=new BarcodeDetector({formats:['qr_code']})}catch{}
-  if(!det&&!window.jsQR){try{await new Promise((ok,err)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';sc.onload=ok;sc.onerror=err;document.head.appendChild(sc)})}catch{msg('Fikk ikke lastet QR-leseren. Sjekk nettet, eller registrer uten skanning.');return}}
+  const les=await lagQrLeser();
+  if(!les){msg('Fikk ikke lastet QR-leseren. Sjekk nettet, eller registrer uten skanning.');return}
   if(!QR||QR.el!==el)return;
-  try{QR.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:1280}},audio:false})}
+  try{QR.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
   catch(e){msg('Fikk ikke tilgang til kameraet. Gi nettsiden lov til å bruke kameraet i nettleseren, eller registrer uten skanning.');return}
   if(!QR||QR.el!==el){QR?.stream?.getTracks().forEach(t=>t.stop());return}
+  kameraFokus(QR.stream);
   const v=el.querySelector('video');v.srcObject=QR.stream;try{await v.play()}catch{}
   msg('Hold QR-koden inni rammen.');
-  const c=document.createElement('canvas'),cx=c.getContext('2d',{willReadFrequently:true});
   const tikk=async()=>{if(!QR||QR.stopp||QR.el!==el)return;let kode=null;
-    try{if(v.readyState>=2){if(det){const r=await det.detect(v);kode=r[0]?.rawValue||null}
-      else{const w=v.videoWidth,h=v.videoHeight,m=Math.min(w,h,900),sx=(w-m)/2,sy=(h-m)/2;c.width=m;c.height=m;cx.drawImage(v,sx,sy,m,m,0,0,m,m);const r=jsQR(cx.getImageData(0,0,m,m).data,m,m,{inversionAttempts:'dontInvert'});kode=r?.data||null}}}catch{}
+    try{if(v.readyState>=2)kode=await les(v)}catch{}
     if(kode&&s.ordrenr&&ordreFraQr(kode)&&ordreFraQr(kode)!==s.ordrenr&&QR.feilOk!==kode){
       msg(`Denne QR-koden er for ordre ${ordreFraQr(kode)}, men ${s.navn||'stoppet'} har ordre ${s.ordrenr}. Er det riktig blomst? Skann igjen, eller trykk på meldingen for å bruke koden likevel.`);
       const m=el.querySelector('#qrMsg');if(m){m.style.color='#f2a33a';m.onclick=()=>{QR.feilOk=kode}}
       setTimeout(tikk,900);return}
     if(kode){navigator.vibrate?.(120);QR.stream?.getTracks().forEach(t=>t.stop());await qrLagre(s,st,kode);
 qrFerdigVis(s,st,kode,el);return}
-    setTimeout(tikk,det?150:250)};
+    setTimeout(tikk,150)};
   tikk()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')qrLukk()});
 /* sveip til venstre på en lapp for å vise «Slett» */
@@ -1134,25 +1157,25 @@ async function mottakStart(){
   el.querySelector('#mkLukk').addEventListener('click',mkLukk);
   el.querySelector('#mkUtenQr').addEventListener('click',()=>{if(MK&&!MK.res?.leser&&MK.el.querySelector('video').readyState>=2){MK.sist='';mkLes('')}});
   MK.msg='Starter kamera …';mkVis();
-  let det=null;
-  try{if('BarcodeDetector' in window&&(await BarcodeDetector.getSupportedFormats()).includes('qr_code'))det=new BarcodeDetector({formats:['qr_code']})}catch{}
-  if(!det){try{await lastJsQR()}catch{MK.msg='Fikk ikke lastet QR-leseren. Sjekk nettet.';mkVis();return}}
-  try{MK.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
+  const les=await lagQrLeser();
+  if(!MK)return;
+  if(!les){MK.msg='Fikk ikke lastet QR-leseren. Sjekk nettet, eller bruk «Les lappen uten QR».';mkVis()}
+  try{MK.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:2560},height:{ideal:1440}},audio:false})}
   catch{if(MK){MK.msg='Fikk ikke tilgang til kameraet. Gi nettsiden lov til å bruke kameraet i nettleseren.';mkVis()}return}
   if(!MK||MK.el!==el){MK?.stream?.getTracks().forEach(t=>t.stop());return}
+  kameraFokus(MK.stream);
   try{MK.lås=await navigator.wakeLock?.request('screen')}catch{}
   const v=el.querySelector('video');v.srcObject=MK.stream;try{await v.play()}catch{}
+  if(!les)return;
   MK.msg='Hold lappen MED QR-kode under kameraet.';mkVis();
-  const c=document.createElement('canvas'),cx=c.getContext('2d',{willReadFrequently:true});
   const tikk=async()=>{if(!MK||MK.stopp||MK.el!==el)return;
     if(MK.res?.leser||MK.res?.sporPostnr){setTimeout(tikk,300);return}
     let kode=null;
-    try{if(v.readyState>=2){if(det){const r=await det.detect(v);kode=r[0]?.rawValue||null}
-      else{const w=v.videoWidth,h=v.videoHeight,sc=Math.min(1,1000/Math.max(w,h));c.width=Math.round(w*sc);c.height=Math.round(h*sc);cx.drawImage(v,0,0,c.width,c.height);const r=jsQR(cx.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:'dontInvert'});kode=r?.data||null}}}catch{}
+    try{if(v.readyState>=2)kode=await les(v)}catch{}
     if(kode&&kode!==MK.sist){MK.sist=kode;const ordrenr=ordreFraQr(kode),fra=mkMottatt(ordrenr);
       if(fra&&fra.postnr){navigator.vibrate?.(60);MK.res={...fra,fra};mkLyd(true);mkVis()}
       else await mkLes(kode)}
-    setTimeout(tikk,det?150:250)};
+    setTimeout(tikk,150)};
   tikk()}
 let mottakLytter=null;
 function lyttMottak(){if(mottakLytter||!S.db)return;mottakLytter=S.db.collection('mottak').onSnapshot(s=>{S.mottak=s.docs.map(d=>({id:d.id,...d.data()}));if(MK)mkAnt();else render()},()=>{})}
