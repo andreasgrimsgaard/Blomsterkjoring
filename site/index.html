@@ -554,10 +554,10 @@ async function bildeTilJpeg(bmp,max=2000){const sc=Math.min(1,max/Math.max(bmp.w
 function fraClaude(l){const m=[];if(l.bedrift&&l.mottaker&&l.bedrift!==l.mottaker)m.push('Bedrift: '+l.bedrift);if(l.co)m.push('C/O '+l.co);if(l.levinfo)m.push(l.levinfo);
   const dn=dorNabo(l.dor,l.nabo,l.dor_nabo);if(dn)m.unshift(dn);
   return{navn:l.mottaker||l.bedrift||'',adresse:l.adresse||'',postnr:String(l.postnr||'').replace(/\D/g,'').slice(0,4),poststed:tc(l.poststed||''),telefon:String(l.telefon||'').replace(/[^\d+]/g,''),merknad:m.join('. '),ordrenr:String(l.ordrenr||'').replace(/\D/g,''),usikker:!!l.usikker}}
-async function lesMedClaude(bmp){
+async function lesMedClaude(bmp,maks=2000){
   const u=window.firebase?.auth?.().currentUser;if(!CFG.lappLeser||S.demo||!u)return null;
   const token=await u.getIdToken();const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),25000);
-  try{const r=await fetch(CFG.lappLeser.replace(/\/$/,'')+'/les',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({bilde:await bildeTilJpeg(bmp),media_type:'image/jpeg'})});
+  try{const r=await fetch(CFG.lappLeser.replace(/\/$/,'')+'/les',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({bilde:await bildeTilJpeg(bmp,maks),media_type:'image/jpeg'})});
     const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.feil||('feil '+r.status));
     return(j.lapper||[]).map(fraClaude).filter(r=>(r.navn||r.adresse)&&!erButikk(r))}
   finally{clearTimeout(tm)}}
@@ -1107,8 +1107,8 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')qrLukk()});
 window.addEventListener('pageshow',e=>{if(!e.persisted)return;const r=LS.get('retur',null);if(r&&Date.now()-r.t<3600e3){S.retur=r;S.tab='kjor';S.view={v:'tur',id:r.tur};render()}});
 
 /* ---------- mottak på lageret ----------
-   Kameraet står på hele tiden. Når en ny QR-kode (ordrenummer) dukker opp, leses lappen,
-   postnummeret gir sonen, og sonen vises stort i sonens farge. Blomsten lagres i «mottak». */
+   Kameraet står på hele tiden. Trykk «Scan» (etterpå «Ny scan»), så tar appen et stillbilde, Claude leser lappen,
+   postnummeret gir sonen, og sonen vises stort i sonens farge. Blomsten lagres i «mottak» (ordrenr fra lappen hindrer dobbel registrering). */
 let MK=null;
 const mkLyd=ok=>{try{const a=MK.lyd||(MK.lyd=new (window.AudioContext||window.webkitAudioContext)());const o=a.createOscillator(),g=a.createGain();o.frequency.value=ok?880:330;g.gain.value=.15;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+(ok?.15:.35))}catch{}};
 function mkLukk(){if(!MK)return;MK.stopp=true;MK.stream?.getTracks().forEach(t=>t.stop());MK.lås?.release?.().catch(()=>{});MK.el.remove();MK=null;render()}
@@ -1117,66 +1117,66 @@ function mkAnt(){if(!MK)return;const idag=new Date().toDateString(),meg=mittNavn
   const ant=(S.mottak||[]).filter(m=>m.av===meg&&new Date(m.tid).toDateString()===idag).length;
   const e=MK.el.querySelector('#mkAnt');if(e)e.textContent=ant?`Du har tatt imot ${ant} i dag`:''}
 function mkVis(){if(!MK)return;const r=MK.res,el=MK.el,boks=el.querySelector('#mkRes');mkAnt();
-  if(!r){el.style.background='#111';el.style.color='#fff';boks.innerHTML=`<div class="mkstor" style="font-size:22px;opacity:.85">${esc(MK.msg||'Hold lappen MED QR-kode under kameraet.')}</div>`;return}
-  if(r.leser){el.style.background='#111';el.style.color='#fff';boks.innerHTML=`<div class="mkstor" style="font-size:24px"><span class="spin"></span>${esc(r.leser)}</div><div class="note">Ordre ${esc(r.ordrenr||'?')}</div>`;return}
+  if(!r){el.style.background='#111';el.style.color='#fff';boks.innerHTML=`<div class="mkstor" style="font-size:22px;opacity:.85">${esc(MK.msg||'Hold lappen under kameraet og trykk «Scan».')}</div>`;mkKnapp();return}
+  if(r.leser){el.style.background='#111';el.style.color='#fff';boks.innerHTML=`<div class="mkstor" style="font-size:24px"><span class="spin"></span>${esc(r.leser)}</div>`;mkKnapp();return}
   const z=soneFor(r.postnr),bg=z?z.farge:'#ffffff',fg=z?tekstPaa(bg):'#111';el.style.background=bg;el.style.color=fg;
   if(r.sporPostnr||!z&&!r.postnr){boks.innerHTML=`<div class="mkstor" style="font-size:26px">${r.postnr?'Fant ikke sone for '+esc(r.postnr):'Fikk ikke lest postnummeret'}</div>
     <form id="mkPnrF" class="row" style="justify-content:center;margin-top:10px"><input id="mkPnr" inputmode="numeric" maxlength="4" pattern="\\d{4}" placeholder="Postnr" value="${esc(r.postnr||'')}" style="width:9ch;font-size:28px;text-align:center" required><button class="pri" style="min-height:56px">Vis sone</button></form>
     <div class="note" style="color:inherit;opacity:.8">Skriv postnummeret fra lappen${r.ordrenr?` (ordre ${esc(r.ordrenr)})`:''}.</div>`;
     const inp=boks.querySelector('#mkPnr');inp.focus();
-    boks.querySelector('#mkPnrF').addEventListener('submit',e=>{e.preventDefault();const p=inp.value.replace(/\D/g,'');if(p.length===4)mkLagre({...r,postnr:p,sporPostnr:false,manuell:true})});return}
+    boks.querySelector('#mkPnrF').addEventListener('submit',e=>{e.preventDefault();const p=inp.value.replace(/\D/g,'');if(p.length===4)mkLagre({...r,postnr:p,sporPostnr:false,manuell:true})});mkKnapp();return}
   boks.innerHTML=`<div class="mknr">${z?z.nr:'?'}</div><div class="mkstor">${z?esc(z.navn):'Uten sone'}</div>
    <div style="font-size:20px;margin-top:6px">${esc(r.postnr)} ${esc(r.poststed||'')}${r.navn?` · ${esc(r.navn)}`:''}</div>
    <div style="font-size:16px;opacity:.85;margin-top:4px">${r.fra?`Allerede tatt imot ${klokke(r.fra.tid)}${r.fra.av?' av '+esc(r.fra.av):''}`:'Registrert som mottatt'}${r.ordrenr?` · ordre ${esc(r.ordrenr)}`:''}${z?'':'. Legg den på plassen «Uten sone».'}</div>
    <div class="row" style="justify-content:center;margin-top:12px"><button type="button" class="small" id="mkRett" style="background:transparent;color:inherit;border-color:currentColor">Feil postnummer?</button></div>`;
-  boks.querySelector('#mkRett').addEventListener('click',()=>{MK.res={...r,sporPostnr:true};mkVis()})}
+  boks.querySelector('#mkRett').addEventListener('click',()=>{MK.res={...r,sporPostnr:true};mkVis()});mkKnapp()}
+/* Knappen nederst: «Scan» første gang, deretter «Ny scan». Låst mens lappen leses. */
+function mkKnapp(){const b=MK?.el.querySelector('#mkScan');if(!b)return;const v=MK.el.querySelector('video');
+  b.disabled=!!MK.res?.leser||!MK.stream||!(v?.readyState>=2);b.textContent=MK.res&&!MK.res.leser?'Ny scan':'Scan'}
 async function mkLagre(r){
   const z=soneFor(r.postnr),now=new Date().toISOString();
   const doc={ordrenr:r.ordrenr||'',navn:r.navn||'',adresse:r.adresse||'',postnr:r.postnr||'',poststed:r.poststed||'',telefon:r.telefon||'',merknad:r.merknad||'',lappQr:r.lappQr||'',sone:z?z.nr:0,soneNavn:z?z.navn:'',tid:r.fra?.tid||now,av:r.fra?.av||mittNavn()||'',...(r.fra?{rettet:now}:{})};
   if(r.ordrenr)MK?.lokalt.set(r.ordrenr,doc);
   MK.res={...r,fra:r.fra||null};mkVis();mkLyd(!!z);navigator.vibrate?.(z?120:[80,60,80]);
   await guard(r.ordrenr?S.db.doc('mottak/'+r.ordrenr).set(doc):S.db.collection('mottak').add(doc))}
-/* Leser lappen fra et stillbilde av videoen. */
-async function mkLes(kode){
+/* Tar et stillbilde av videoen og lar Claude lese lappen. Bildet sendes i 1568 px (det Claude uansett skalerer ned til),
+   så opplastingen går fort. Svarer ikke Claude, leser telefonen selv (Tesseract, tregere). */
+async function mkLes(){
   const v=MK.el.querySelector('video'),c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
-  const ordrenr=ordreFraQr(kode);MK.res={leser:'Leser lappen …',ordrenr};mkVis();
-  let res;try{res=await Promise.race([lesLapp(c,m=>{if(MK?.res?.leser){MK.res.leser=m.replace(/^\w/,x=>x.toUpperCase());mkVis()}}),new Promise((_,f)=>setTimeout(()=>f(new Error('tid')),45000))])}catch(e){res={list:[]}}
+  MK.res={leser:'Leser lappen …'};mkVis();
+  const steg=m=>{if(MK?.res?.leser){MK.res.leser=m.replace(/^\w/,x=>x.toUpperCase());mkVis()}};
+  let l=null;
+  try{l=await lesMedClaude(c,1568)}catch(e){steg('Urædd AI svarte ikke, telefonen leser selv …')}
+  if(!l){let res;try{res=await Promise.race([lesLapp(c,steg),new Promise((_,f)=>setTimeout(()=>f(new Error('tid')),45000))])}catch{res={list:[]}}l=res.list||[]}
   if(!MK)return;
-  const l=res.list||[];const r=l.find(x=>ordrenr&&x.ordrenr===ordrenr)||l[0]||{};
-  const pn=String(r.postnr||'').replace(/\D/g,'').slice(0,4);
-  const ut={navn:r.navn||'',adresse:r.adresse||'',postnr:pn,poststed:r.poststed||'',telefon:r.telefon||'',merknad:r.merknad||'',ordrenr:ordrenr||r.ordrenr||'',lappQr:kode||''};
+  const r=l.find(x=>/^\d{4}$/.test(String(x.postnr||'')))||l[0]||{};
+  const pn=String(r.postnr||'').replace(/\D/g,'').slice(0,4),ordrenr=String(r.ordrenr||'').replace(/\D/g,'');
+  const fra=mkMottatt(ordrenr);
+  if(fra&&fra.postnr){navigator.vibrate?.(60);MK.res={...fra,fra};mkLyd(true);mkVis();return}
+  const ut={navn:r.navn||'',adresse:r.adresse||'',postnr:pn,poststed:r.poststed||'',telefon:r.telefon||'',merknad:r.merknad||'',ordrenr,lappQr:''};
   if(!/^\d{4}$/.test(pn)||!kjentPostnr(pn)){MK.res={...ut,sporPostnr:true};mkLyd(false);mkVis();return}
   await mkLagre(ut)}
 async function mottakStart(){
   if(MK)return;if(S.role!=='admin')lyttMottak();
-  const el=document.createElement('div');el.className='qrov mkov';document.body.appendChild(el);MK={el,stopp:false,lokalt:new Map(),sist:''};
+  const el=document.createElement('div');el.className='qrov mkov';document.body.appendChild(el);MK={el,stopp:false,lokalt:new Map()};
   el.innerHTML=`<div class="row"><h3 class="grow" style="margin:0">Mottak på lager</h3><button type="button" class="small" id="mkLukk" style="background:transparent;color:inherit;border-color:currentColor">Lukk</button></div>
-   ${qrHint('Bruk lappen MED QR‑kode.')}<div class="mkvid"><video playsinline muted autoplay></video></div>
+   <div class="mkvid"><video playsinline muted autoplay></video></div>
    <div id="mkRes" class="mkres"></div>
-   <div class="row" style="justify-content:center"><button type="button" class="small" id="mkUtenQr" style="background:transparent;color:inherit;border-color:currentColor">Les lappen uten QR</button><span class="note" id="mkAnt" style="color:inherit;opacity:.8"></span></div>`;
+   <button type="button" id="mkScan" disabled style="width:100%;min-height:72px;font-size:26px;font-weight:700;flex:none;background:#fff;color:#111;border:3px solid #111;border-radius:14px">Scan</button>
+   <div class="row" style="justify-content:center"><span class="note" id="mkAnt" style="color:inherit;opacity:.8"></span></div>`;
   el.querySelector('#mkLukk').addEventListener('click',mkLukk);
-  el.querySelector('#mkUtenQr').addEventListener('click',()=>{if(MK&&!MK.res?.leser&&MK.el.querySelector('video').readyState>=2){MK.sist='';mkLes('')}});
+  el.querySelector('#mkScan').addEventListener('click',()=>{if(MK&&!MK.res?.leser&&MK.el.querySelector('video').readyState>=2)mkLes()});
   MK.msg='Starter kamera …';mkVis();
-  const les=await lagQrLeser();
-  if(!MK)return;
-  if(!les){MK.msg='Fikk ikke lastet QR-leseren. Sjekk nettet, eller bruk «Les lappen uten QR».';mkVis()}
-  try{MK.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:2560},height:{ideal:1440}},audio:false})}
+  // varm opp forbindelsen til Claude-leseren, så første scan går raskere
+  try{if(CFG.lappLeser)fetch(CFG.lappLeser.replace(/\/$/,'')+'/les',{method:'OPTIONS'}).catch(()=>{});window.firebase?.auth?.().currentUser?.getIdToken().catch(()=>{})}catch{}
+  try{MK.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
   catch{if(MK){MK.msg='Fikk ikke tilgang til kameraet. Gi nettsiden lov til å bruke kameraet i nettleseren.';mkVis()}return}
   if(!MK||MK.el!==el){MK?.stream?.getTracks().forEach(t=>t.stop());return}
   kameraFokus(MK.stream);
   try{MK.lås=await navigator.wakeLock?.request('screen')}catch{}
   const v=el.querySelector('video');v.srcObject=MK.stream;try{await v.play()}catch{}
-  if(!les)return;
-  MK.msg='Hold lappen MED QR-kode under kameraet.';mkVis();
-  const tikk=async()=>{if(!MK||MK.stopp||MK.el!==el)return;
-    if(MK.res?.leser||MK.res?.sporPostnr){setTimeout(tikk,300);return}
-    let kode=null;
-    try{if(v.readyState>=2)kode=await les(v)}catch{}
-    if(kode&&kode!==MK.sist){MK.sist=kode;const ordrenr=ordreFraQr(kode),fra=mkMottatt(ordrenr);
-      if(fra&&fra.postnr){navigator.vibrate?.(60);MK.res={...fra,fra};mkLyd(true);mkVis()}
-      else await mkLes(kode)}
-    setTimeout(tikk,150)};
-  tikk()}
+  MK.msg='';mkVis();
+  if(v.readyState<2)v.addEventListener('loadeddata',mkKnapp,{once:true})}
 let mottakLytter=null;
 function lyttMottak(){if(mottakLytter||!S.db)return;mottakLytter=S.db.collection('mottak').onSnapshot(s=>{S.mottak=s.docs.map(d=>({id:d.id,...d.data()}));if(MK)mkAnt();else render()},()=>{})}
 
