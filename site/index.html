@@ -1037,6 +1037,7 @@ function rapportView(){
   const g={};for(const b of all){const k=b.postnr||'?';(g[k]??={n:0,d:0,i:0,p:b.poststed}).n++;if(b.status==='levert')g[k].d++;if(b.status==='ikkehjemme')g[k].i++}
   return `<h2>Totalt</h2><div class="panel"><div class="row" style="gap:24px"><div><div class="score">${all.length}</div><div class="note">blomster</div></div><div><div class="score" style="color:var(--green)">${lev}</div><div class="note">levert</div></div><div><div class="score" style="color:var(--amber)">${ih}</div><div class="note">ikke levert</div></div><div><div class="score">${all.length-lev-ih}</div><div class="note">ikke kjørt</div></div></div>
   <div class="row" style="margin-top:12px"><button data-act="csv" ${all.length?'':'disabled'}>Last ned fakturagrunnlag (Excel/CSV)</button></div></div>
+  ${brynsPanel()}
   <h2>Levert per sjåfør</h2><div class="scroll"><table class="rap"><thead><tr><th>Sjåfør</th><th class="n">Turer</th><th class="n">Blomster</th><th class="n">Levert</th><th class="n">Ikke levert</th></tr></thead><tbody>
   ${rader.map(x=>`<tr><td>${esc(x.navn)}</td><td class="n">${x.turer}</td><td class="n">${x.n}</td><td class="n">${x.d}</td><td class="n">${x.i}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">Ingen turer ennå.</td></tr>'}
   ${rader.length?`<tr class="kom"><th>Totalt</th><th class="n">${S.turer.length}</th><th class="n">${all.length}</th><th class="n">${lev}</th><th class="n">${ih}</th></tr>`:''}</tbody></table></div>
@@ -1076,6 +1077,48 @@ function adminView(){
   const a=ADMTAB.some(x=>x[0]===S.adminTab)?S.adminTab:'oversikt';
   const meny=`<nav class="tabs admtabs">${ADMTAB.map(([k,n])=>`<button class="${a===k?'on':''}" data-atab="${k}">${n}</button>`).join('')}</nav>`;
   return meny+(a==='oversikt'?telleverk()+oversiktView():a==='sjaforer'?sjaforerView():a==='admins'?adminerView():a==='slettede'?slettedeView():a==='retur'?returView():a==='soner'?sonerView():rapportView())+(S.demo?'':`<p class="note" style="margin-top:24px"><button class="small ghost" data-act="loggut">Logg ut</button></p>`)}
+/* Rapport til Bryns Blomster: alle kjørte blomster (levert og ikke levert) med dato, så butikken kan registrere dem manuelt i Interflora. */
+const dagKey=iso=>{const d=new Date(iso);return iso&&!isNaN(d)?`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`:''};
+const dagTekst=k=>k?new Date(k+'T12:00').toLocaleDateString('nb-NO',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'Uten dato';
+const klokkeKort=iso=>iso?new Date(iso).toLocaleTimeString('nb-NO',{hour:'2-digit',minute:'2-digit'}):'';
+function brynsData(){
+  const kjort=S.blomster.filter(b=>b.status==='levert'||b.status==='ikkehjemme');
+  const dager=[...new Set(kjort.map(b=>dagKey(b.tid)))].sort().reverse();
+  const valgt=S.brynsDag&&dager.includes(S.brynsDag)?S.brynsDag:'';
+  const l=kjort.filter(b=>!valgt||dagKey(b.tid)===valgt);
+  const ord=(a,b)=>String(a.ordrenr||'~').localeCompare(String(b.ordrenr||'~'),'nb',{numeric:true})||String(a.navn||'').localeCompare(String(b.navn||''),'nb');
+  const pr={};for(const b of l)(pr[dagKey(b.tid)]??=[]).push(b);
+  const grupper=Object.keys(pr).sort().map(k=>({dag:k,lev:pr[k].filter(b=>b.status==='levert').sort(ord),ikke:pr[k].filter(b=>b.status==='ikkehjemme').sort(ord)}));
+  return{dager,valgt,l,grupper,lev:l.filter(b=>b.status==='levert').length,ikke:l.filter(b=>b.status==='ikkehjemme').length}}
+function brynsPanel(){
+  const d=brynsData();
+  return `<h2>Rapport til Bryns Blomster</h2><div class="panel"><p class="note" style="margin-top:0">Liste over alle blomster som er kjørt ut, med ordrenummer, mottaker, adresse og dato, delt i <b>levert</b> og <b>ikke levert</b>. Butikken kan bruke den til å registrere leveringene manuelt i sitt system når QR-koden ikke ble registrert underveis.</p>
+  <label for="brynsDag">Dato</label><select id="brynsDag"><option value="">Alle datoer (${d.dager.length})</option>${d.dager.map(k=>`<option value="${k}" ${k===d.valgt?'selected':''}>${esc(dagTekst(k))}</option>`).join('')}</select>
+  <p style="margin:10px 0 0"><b>${d.l.length}</b> blomster: <span style="color:var(--green)"><b>${d.lev}</b> levert</span>, <span style="color:var(--amber)"><b>${d.ikke}</b> ikke levert</span></p>
+  <div class="row" style="margin-top:12px"><button class="pri" data-act="brynsprint" ${d.l.length?'':'disabled'}>Skriv ut / lagre som PDF</button><button data-act="brynscsv" ${d.l.length?'':'disabled'}>Last ned som Excel (CSV)</button></div></div>`}
+function skrivUtBryns(){
+  const d=brynsData(),w=window.open('','_blank');if(!w)return;
+  const sj=b=>esc(sjaforInfo(S.turer.find(t=>t.id===b.tur)||{sjafor:''}).navn);
+  const tab=(l,lev)=>l.length?`<table><colgroup><col style="width:11%"><col style="width:19%"><col style="width:22%"><col style="width:15%"><col style="width:6%"><col style="width:14%"><col style="width:9%"><col style="width:4%"></colgroup><thead><tr><th>Ordrenr</th><th>Mottaker</th><th>Adresse</th><th>Postnr og sted</th><th>Kl.</th><th>Sjåfør</th><th>${lev?'':'Retur mottatt'}</th><th class="x">✓</th></tr></thead><tbody>
+    ${l.map(b=>`<tr><td><b>${esc(b.ordrenr||'–')}</b></td><td>${esc(b.navn||'')}</td><td>${esc(b.adresse||'')}</td><td>${esc(b.postnr||'')} ${esc(b.poststed||'')}</td><td>${klokkeKort(b.tid)}</td><td>${sj(b)}</td><td>${lev?'':b.returMottatt?new Date(b.returMottatt).toLocaleDateString('nb-NO'):'Nei'}</td><td class="x"></td></tr>`).join('')}</tbody></table>`:'<p class="m">Ingen.</p>';
+  w.document.write(`<!doctype html><html lang="no"><head><meta charset="utf-8"><title>Rapport til Bryns Blomster${d.valgt?' '+d.valgt:''}</title><style>
+   @page{size:A4 landscape;margin:10mm}body{margin:0;font-family:Arial,Helvetica,sans-serif;font-size:10pt}
+   h1{font-size:18pt;margin:0 0 1mm}h2{font-size:14pt;margin:7mm 0 2mm;border-bottom:2px solid #111;padding-bottom:1mm}h3{font-size:12pt;margin:4mm 0 1.5mm}
+   p{margin:0 0 2mm}.m{color:#555}table{width:100%;border-collapse:collapse;table-layout:fixed;margin-bottom:3mm}th,td{border-bottom:1px solid #999;padding:1.2mm 2mm;text-align:left;vertical-align:top}
+   th{background:#eee}td.x,th.x{text-align:center}td.x{border:1px solid #111}tr{break-inside:avoid}.dag+.dag{break-before:page}@media screen{body{padding:14px}}</style></head><body>
+   <h1>Blomsterkjøring Urædd Håndball – rapport til Bryns Blomster</h1>
+   <p>${d.valgt?esc(dagTekst(d.valgt)):'Alle datoer'} · <b>${d.l.length}</b> blomster kjørt ut: <b>${d.lev}</b> levert, <b>${d.ikke}</b> ikke levert · laget ${new Date().toLocaleString('nb-NO',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})}</p>
+   <p class="m">Sortert på ordrenummer innenfor hver dato. Kryss av i ✓-kolonnen når leveringen er registrert i Interflora-systemet.</p>
+   ${d.grupper.map(g=>`<section class="dag"><h2>${esc(dagTekst(g.dag))} · ${g.lev.length+g.ikke.length} blomster</h2>
+   <h3>Levert (${g.lev.length})</h3>${tab(g.lev,true)}<h3>Ikke levert (${g.ikke.length})</h3>${tab(g.ikke,false)}</section>`).join('')}
+   <script>setTimeout(()=>print(),400)<\/script></body></html>`);w.document.close()}
+function lastNedBrynsCsv(){
+  const d=brynsData(),q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const rows=[['Dato','Klokkeslett','Status','Ordrenr','Mottaker','Adresse','Postnr','Poststed','Telefon','Sjåfør','Retur mottatt'].map(q).join(';')];
+  for(const g of d.grupper)for(const b of [...g.lev,...g.ikke])rows.push([g.dag?new Date(g.dag+'T12:00').toLocaleDateString('nb-NO'):'',klokkeKort(b.tid),b.status==='levert'?'Levert':'Ikke levert',b.ordrenr||'',b.navn,b.adresse,b.postnr,b.poststed,b.telefon||'',sjaforInfo(S.turer.find(t=>t.id===b.tur)||{sjafor:''}).navn,b.status==='ikkehjemme'?(b.returMottatt?new Date(b.returMottatt).toLocaleDateString('nb-NO'):'Nei'):''].map(q).join(';'));
+  rows.push('',[q('Levert'),d.lev].join(';'),[q('Ikke levert'),d.ikke].join(';'),[q('Totalt'),d.l.length].join(';'));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}));
+  a.download=`rapport-bryns-blomster-${d.valgt||'alle-datoer'}.csv`;document.body.appendChild(a);a.click();a.remove()}
 function lastNedCsv(){
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const st={levert:'Levert',ikkehjemme:'Ikke levert',venter:'Ikke kjørt'};
   const rows=[['Sjåfør','Ordrenr','Mottaker','Adresse','Kommune','Postnr','Poststed','Status','Tidspunkt','Retur mottatt','QR skannet','QR-kode'].map(q).join(';')];
@@ -1284,6 +1327,8 @@ document.addEventListener('click',async e=>{
   if(act==='gatemode'){S.gateMode=b.dataset.m;S.gateErr='';render();return}
   if(act==='loggut'){loggUt();return}
   if(act==='csv'){lastNedCsv();return}
+  if(act==='brynsprint'){skrivUtBryns();return}
+  if(act==='brynscsv'){lastNedBrynsCsv();return}
   if(act==='kodeaktiv'){const k=S.koder.find(x=>x.id===b.dataset.id);if(k)await guard(S.db.topDoc('koder/'+k.id).update({aktiv:k.aktiv===false}));return}
   if(act==='glemtpw'){glemtPassord($('#epost')?.value.trim());return}
   if(act==='smssendt'){const id=b.dataset.id,ty=b.dataset.type||'sjafor';if(b.dataset.ko&&S.smsKo)S.smsKo.ids=S.smsKo.ids.filter(x=>x!==id);
@@ -1330,7 +1375,8 @@ document.addEventListener('click',async e=>{
     for(let i=0;i<r.length;i++)if(r[i].rek!==i)await guard(S.db.doc('blomster/'+r[i].id).update({rek:i}));
     await guard(S.db.doc('turer/'+t.id).update({rutet:true,start:start?{lat:start.lat,lon:start.lon,tid:new Date().toISOString()}:null}));S.tab='kjor';render()}
 });
-document.addEventListener('change',async e=>{if(e.target.id==='cam'||e.target.id==='pick'){const f=[...e.target.files];e.target.value='';if(f.length)readPhotos(f)}
+document.addEventListener('change',async e=>{if(e.target.id==='brynsDag'){S.brynsDag=e.target.value;e.target.blur();render();return}
+  if(e.target.id==='cam'||e.target.id==='pick'){const f=[...e.target.files];e.target.value='';if(f.length)readPhotos(f)}
   if(e.target.id==='omtildel'){const t=tur();if(!t)return;const v=valgTilSjafor(e.target.value);e.target.blur();
     await guard(S.db.doc('turer/'+t.id).update({...v,turNr:v.tildelt?nesteTurNr(v.sjafor,v.eier,t.id):null}));render()}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
