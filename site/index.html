@@ -637,7 +637,7 @@ async function addStop(turId,r){
 
 /* ---------- visninger ---------- */
 const rensMerk=m=>String(m||'').replace(/^[\s\-–.;:,]+/,'');
-const turNavn=t=>!t.sjafor&&!t.eier&&t.tildelt===false?'Ikke tildelt sjåfør':(t.sjafor||'Uten navn')+(t.turNr?' · Tur '+t.turNr:'');
+const turNavn=t=>!t.sjafor&&!t.eier&&t.tildelt===false?'Ikke tildelt sjåfør'+(t.omrade?' · '+t.omrade:''):(t.sjafor||'Uten navn')+(t.turNr?' · Tur '+t.turNr:'');
 const KOMMUNER=[[3700,3747,'Skien'],[3748,3749,'Siljan'],[3750,3759,'Drangedal'],[3760,3799,'Kragerø'],[3900,3950,'Porsgrunn'],[3951,3979,'Bamble']];
 const kommune=pn=>{const n=+pn;return(KOMMUNER.find(([a,b])=>n>=a&&n<=b)||[0,0,'Annet'])[2]};
 /* ---------- soner på lageret ----------
@@ -682,51 +682,120 @@ function pnrSenter(pn){if(!S.adr)return null;
   return PNRC[pn]||null}
 function senterAv(pnr){let la=0,lo=0,n=0;for(const p of pnr){const c=pnrSenter(p);if(c){la+=c.lat*c.n;lo+=c.lon*c.n;n+=c.n}}return n?{lat:la/n,lon:lo/n}:null}
 const LAGER_POS={lat:59.11661,lon:9.66232}; // Bryns Blomster, Stridsklevringa 32, Porsgrunn
-/* Forslag til turer. Simulering på adressene viste at dette sparer rundt en fjerdedel av turene:
-   1) En sone med mer enn én billast deles på postnummer, i rekkefølge rundt sonen, til fulle billaster.
+/* Forslag til turer etter antall blomster per bil. Simulering på adressene viste at dette sparer rundt en fjerdedel av turene:
+   1) En sone med mer enn én billast deles i hele postnumre, i rekkefølge rundt sonen, til fulle billaster.
+      Et postnummer med mer enn én billast deles på gater, så lageret fortsatt kan plukke etter lappene.
    2) Resten settes sammen: start med sonen lengst fra lageret, og legg til nærmeste nabosone
-      (maks 8 km mellom midtpunktene) så lenge det er plass i bilen. */
+      (maks 8 km mellom midtpunktene) så lenge det er plass i bilen.
+   3) En liten rest som ikke fant noen nabo, slås sammen med sonens siste billast og deles likt i to,
+      så ingen sjåfør får en tur med bare et par blomster. */
+const POSC=new Map();
+function blomstPos(f){
+  const r=f.rec;if(r.lat!=null&&r.lon!=null)return{lat:r.lat,lon:r.lon,gate:splitAdr(r.adresse).gate};
+  const k=f.postnr+'|'+(r.adresse||'');if(POSC.has(k))return POSC.get(k);
+  const g=r.adresse?geocode(r.adresse,f.postnr):null,c=pnrSenter(f.postnr);
+  const p=g&&g.geo!=='postnr'?{lat:g.lat,lon:g.lon,gate:g.gate}:c?{lat:c.lat,lon:c.lon,gate:splitAdr(r.adresse).gate}:null;
+  if(S.adr)POSC.set(k,p);return p}
+const midtAv=fl=>{let la=0,lo=0,n=0;for(const f of fl)if(f.pos){la+=f.pos.lat;lo+=f.pos.lon;n++}return n?{lat:la/n,lon:lo/n}:null};
+const vinkel=(c,p)=>Math.atan2(p.lat-c.lat,(p.lon-c.lon)*Math.cos(c.lat*Math.PI/180));
+/* Deler blomstene i en sone i plukkbare blokker: hele postnumre, eller gater når et postnummer er større enn en billast. */
+function soneBlokker(fl,kap,c){
+  const grp={};for(const f of fl)(grp[f.postnr]??=[]).push(f);
+  const pc=p=>pnrSenter(p)||midtAv(grp[p])||c;
+  const ut=[];
+  for(const p of Object.keys(grp).sort((a,b)=>vinkel(c,pc(a))-vinkel(c,pc(b)))){
+    const g=grp[p];if(g.length<=kap){ut.push({p,fl:g});continue}
+    const pm=midtAv(g)||c,gater={};for(const f of g){const n=f.pos?.gate||splitAdr(f.rec.adresse).gate||'Ukjent gate';(gater[norm(n)]??={navn:n,fl:[]}).fl.push(f)}
+    for(const x of Object.values(gater).sort((a,b)=>vinkel(pm,midtAv(a.fl)||pm)-vinkel(pm,midtAv(b.fl)||pm))){
+      const s=x.fl.slice().sort((a,b)=>(parseInt(splitAdr(a.rec.adresse).nr)||0)-(parseInt(splitAdr(b.rec.adresse).nr)||0));
+      for(let i=0;i<s.length;i+=kap)ut.push({p,gate:x.navn,fl:s.slice(i,i+kap)})}}
+  return ut}
+/* Fyller billaster med blokker i rekkefølge. mål = hvor mange blomster hver last skal ha (maks). */
+function fyllLaster(blokker,maal){const ut=[];let cur=[],n=0;
+  for(const b of blokker){if(n&&n+b.fl.length>maal){ut.push(cur);cur=[];n=0}cur.push(b);n+=b.fl.length}
+  if(cur.length)ut.push(cur);return ut}
+function blokkDel(nr,bl,alle){
+  const pn=[...new Set(bl.map(b=>b.p))].sort(),gater={};
+  for(const b of bl)if(b.gate)(gater[b.p]??=new Set()).add(b.gate);
+  return{nr,alle,postnr:pn,gater:Object.fromEntries(Object.entries(gater).map(([p,s])=>[p,[...s]])),n:bl.reduce((a,b)=>a+b.fl.length,0)}}
 function turForslag(kap){
   kap=Math.max(5,+kap||30);const l=soner(),per=new Map();
-  for(const f of lagerListe()){const z=soneFor(f.postnr);const k=z?z.nr:0;if(!per.has(k))per.set(k,[]);per.get(k).push(f)}
+  for(const f of lagerListe()){const z=soneFor(f.postnr);const k=z?z.nr:0;
+    f.pos=blomstPos(f)||(z?senterAv(l[z.nr-1].postnr||[]):null)||LAGER_POS;if(!per.has(k))per.set(k,[]);per.get(k).push(f)}
   const turer=[],enheter=[];
-  const del=(nr,fl,alle)=>({deler:[{nr,alle,postnr:[...new Set(fl.map(f=>f.postnr))].sort(),n:fl.length}],fl,pos:senterAv([...new Set(fl.map(f=>f.postnr))])||senterAv(nr?l[nr-1].postnr||[]:[])});
+  const lag=(nr,bl,alle)=>{const fl=bl.flatMap(b=>b.fl);return{deler:[blokkDel(nr,bl,alle)],fl,pos:midtAv(fl),bl,sone:nr}};
   for(const[nr,fl]of per){
-    if(!nr){turer.push({...del(0,fl,true),utenSone:true});continue}
-    if(fl.length<=kap){enheter.push(del(nr,fl,true));continue}
-    const c=senterAv(l[nr-1].postnr||[])||LAGER_POS,grp={};for(const f of fl)(grp[f.postnr]??=[]).push(f);
-    const pn=Object.keys(grp).sort((a,b)=>{const A=pnrSenter(a)||c,B=pnrSenter(b)||c;return Math.atan2(A.lat-c.lat,A.lon-c.lon)-Math.atan2(B.lat-c.lat,B.lon-c.lon)});
-    let cur=[];const ut=[];
-    for(const p of pn){let g=grp[p];while(g.length>kap){ut.push(g.slice(0,kap));g=g.slice(kap)}
-      if(cur.length+g.length>kap){ut.push(cur);cur=[]}cur=cur.concat(g)}
-    if(cur.length)ut.push(cur);
-    ut.forEach((d,i)=>{const e=del(nr,d,false);if(i<ut.length-1||d.length>=kap*.8)turer.push(e);else enheter.push(e)})}
+    if(!nr){turer.push({...lag(0,[{p:'',fl}],true),utenSone:true});continue}
+    if(fl.length<=kap){const g={};for(const f of fl)(g[f.postnr]??=[]).push(f);enheter.push(lag(nr,Object.entries(g).map(([p,fl])=>({p,fl})),true));continue}
+    const c=senterAv(l[nr-1].postnr||[])||midtAv(fl)||LAGER_POS;
+    const laster=fyllLaster(soneBlokker(fl,kap,c),kap);
+    laster.forEach((bl,i)=>{const e=lag(nr,bl,false);if(i<laster.length-1||e.fl.length>=kap*.8)turer.push(e);else{e.rest=true;enheter.push(e)}})}
   const igjen=new Set(enheter);
   const avst=(a,b)=>a.pos&&b.pos?km(a.pos,b.pos):99;
   while(igjen.size){
     const s=[...igjen].reduce((a,b)=>(b.pos?km(b.pos,LAGER_POS):0)>(a.pos?km(a.pos,LAGER_POS):0)?b:a);igjen.delete(s);
-    const t={deler:[...s.deler],fl:[...s.fl],pos:s.pos},med=[s];
+    const t={...s,deler:[...s.deler],fl:[...s.fl]},med=[s];
     for(;;){let best=null,bd=1e9;for(const e of igjen){if(t.fl.length+e.fl.length>kap)continue;const d=Math.min(...med.map(m=>avst(m,e)));if(d<=8&&d<bd){bd=d;best=e}}
       if(!best)break;igjen.delete(best);med.push(best);t.deler.push(...best.deler);t.fl.push(...best.fl)}
+    if(med.length>1){t.rest=false;t.pos=midtAv(t.fl)}
     turer.push(t)}
-  for(const t of turer)t.deler.sort((a,b)=>(a.nr||99)-(b.nr||99));
+  // En liten rest alene: del sonens siste billast og resten likt.
+  for(const t of turer.filter(x=>x.rest&&x.fl.length<kap*.5)){
+    const forrige=turer.filter(x=>x!==t&&x.sone===t.sone&&!x.rest&&x.deler.length===1&&!x.deler[0].alle).pop();if(!forrige)continue;
+    const bl=[...forrige.bl,...t.bl],sum=bl.reduce((a,b)=>a+b.fl.length,0);let to=null;
+    for(let m=Math.ceil(sum/2);m<=kap&&!to;m++){const f=fyllLaster(bl,m);if(f.length===2&&f[1].reduce((a,b)=>a+b.fl.length,0)>t.fl.length)to=f}
+    if(!to)continue;
+    turer.splice(turer.indexOf(forrige),1,lag(t.sone,to[0],false));turer.splice(turer.indexOf(t),1,lag(t.sone,to[1],false))}
+  for(const t of turer){t.deler.sort((a,b)=>(a.nr||99)-(b.nr||99));t.km=turKm(t.fl)}
   return turer.sort((a,b)=>(!!a.utenSone-!!b.utenSone)||(a.deler[0].nr-b.deler[0].nr))}
+/* Omtrentlig kjørelengde: fra lageret, gjennom alle stoppene (luftlinje × 1,3 for veien). */
+const KMC=new Map();
+function turKm(fl){const k=fl.map(f=>f.rec.ordrenr||f.rec.id||'').join(',');if(KMC.has(k))return KMC.get(k);
+  const pts=fl.filter(f=>f.pos).map(f=>({lat:f.pos.lat,lon:f.pos.lon}));let L=0;
+  if(pts.length){const r=plan(pts,LAGER_POS);L=km(LAGER_POS,r[0]);for(let i=1;i<r.length;i++)L+=km(r[i-1],r[i])}
+  const v=Math.round(L*1.3);if(S.adr)KMC.set(k,v);return v}
+function forslagTekst(d){const l=soner(),z=d.nr?l[d.nr-1]:null;if(!z)return 'Ikke i noen sone';if(d.alle)return z.navn;
+  return z.navn+' · bare postnr '+d.postnr.map(p=>d.gater[p]?`${p} (${d.gater[p].join(', ')})`:p).join(', ')}
 function forslagView(){
-  const kap=+(S.soner?.kapasitet)||30,t=turForslag(kap),l=soner();
+  const kap=+(S.soner?.kapasitet)||30,t=turForslag(kap),l=soner(),klare=t.filter(x=>!x.utenSone);
   if(!t.length)return '';
-  const del=d=>{const z=d.nr?l[d.nr-1]:null;return `<div class="row" style="gap:8px;margin:4px 0"><span class="sonechip" style="${z?`background:${esc(z.farge)};color:${tekstPaa(z.farge)}`:'background:var(--line)'}">${z?'Sone '+d.nr:'Uten sone'}</span><span class="grow">${z?esc(z.navn):'Ikke i noen sone'}${d.alle?'':` · bare postnr ${esc(d.postnr.join(', '))}`}</span><b>${d.n}</b></div>`};
-  return `<h2>Forslag til turer (${t.length})</h2><p class="note">Appen slår sammen nabosoner med få blomster til én tur, og deler soner med mer enn én billast på postnummer. Forslagene endrer seg av seg selv når blomster kommer inn eller legges på en tur.</p>
+  const del=d=>{const z=d.nr?l[d.nr-1]:null;return `<div class="row" style="gap:8px;margin:4px 0"><span class="sonechip" style="${z?`background:${esc(z.farge)};color:${tekstPaa(z.farge)}`:'background:var(--line)'}">${z?'Sone '+d.nr:'Uten sone'}</span><span class="grow">${esc(forslagTekst(d))}</span><b>${d.n}</b></div>`};
+  const sum=klare.reduce((a,x)=>a+x.fl.length,0);
+  return `<h2>Forslag til turer (${t.length})</h2><p class="note">Appen deler blomstene på lageret i billaster etter hvor mange blomster det er plass til i en bil. Nabosoner med få blomster slås sammen til én tur, og soner med mer enn én billast deles på postnummer (og på gater når ett postnummer er for stort). Forslagene endrer seg av seg selv når blomster kommer inn eller legges på en tur.</p>
   <form class="row panel" id="kapF" style="margin:8px 0"><label for="kap" style="margin:0">Blomster per bil</label><input id="kap" type="number" min="5" max="120" inputmode="numeric" value="${kap}" style="width:6em"><button class="small">Lagre</button></form>
-  ${t.map((x,i)=>`<div class="panel"><div class="row"><h3 class="grow" style="margin:0">Tur ${i+1}</h3><span class="big" style="font-size:24px">${x.fl.length}</span><span class="note">blomster</span></div>
+  ${S.role==='admin'&&klare.length?`<div class="panel"><div class="row" style="gap:24px"><div><div class="score">${klare.length}</div><div class="note">turer</div></div><div><div class="score">${sum}</div><div class="note">blomster</div></div><div><div class="score">${klare.length?Math.round(sum/klare.length):0}</div><div class="note">i snitt per bil</div></div></div>
+    ${S.confirm==='forslagalle'?`<p style="margin:12px 0 0">Lag alle ${klare.length} turene nå? De blir liggende som «Ikke tildelt sjåfør» under Oversikt, og du velger sjåfør inne i hver tur.</p><div class="row" style="margin-top:8px"><button class="pri" data-act="lagforslagalle">Ja, lag ${klare.length} turer</button><button class="ghost" data-act="cancel">Avbryt</button></div>`
+    :`<div class="row" style="margin-top:12px"><button class="pri" data-act="askforslagalle">Klargjør alle turene</button><button data-act="plukkliste">Skriv ut plukklister</button></div>`}</div>`:''}
+  ${t.map((x,i)=>`<div class="panel"><div class="row"><h3 class="grow" style="margin:0">Tur ${i+1}</h3>${x.km&&!x.utenSone?`<span class="note">ca. ${x.km} km</span>`:''}<span class="big" style="font-size:24px">${x.fl.length}</span><span class="note">blomster</span></div>
    ${x.deler.map(del).join('')}
    ${x.utenSone?'<p class="note" style="margin:6px 0 0">Legg postnumrene til i riktig sone under, så kommer de med i forslagene.</p>':S.role!=='admin'?'':S.confirm==='forslag:'+i?`<div class="row" style="margin-top:10px"><label for="fsj" style="margin:0">Sjåfør</label><div class="grow">${tildelSelect('fsj','ingen')}</div></div>
      <div class="row" style="margin-top:8px"><button class="pri" data-act="lagforslag" data-i="${i}">Lag turen med ${x.fl.length} blomster</button><button class="ghost" data-act="cancel">Avbryt</button></div>`:`<div class="row" style="margin-top:8px"><button class="small" data-act="askforslag" data-i="${i}">Klargjør tur for en sjåfør</button></div>`}</div>`).join('')}`}
+const omradeNavn=x=>{const n=[...new Set(x.deler.map(d=>d.nr).filter(Boolean))];return n.length?'Sone '+(n.length>4?n.slice(0,3).join(', ')+` og ${n.length-3} til`:n.join(', ')):'Uten sone'};
+async function lagTurAvForslag(x,valg){
+  const v=valgTilSjafor(valg),ref=S.db.collection('turer').doc();
+  await guard(ref.set({...v,turNr:v.tildelt?nesteTurNr(v.sjafor,v.eier):null,av:S.meg?.id||'',rutet:false,opprettet:new Date().toISOString(),fraForslag:x.deler.map(d=>d.nr).join(','),omrade:omradeNavn(x)}));
+  await Promise.all(x.fl.map(f=>{const r=f.rec;return addStop(ref.id,{navn:r.navn,adresse:r.adresse,postnr:r.postnr,poststed:r.poststed,telefon:r.telefon,merknad:r.merknad,ordrenr:r.ordrenr,lappQr:r.lappQr||''})}));
+  return ref.id}
 async function lagTurFraForslag(i,valg){
   const kap=+(S.soner?.kapasitet)||30,x=turForslag(kap)[i];if(!x)return;
-  const v=valgTilSjafor(valg),ref=S.db.collection('turer').doc();
-  await guard(ref.set({...v,turNr:v.tildelt?nesteTurNr(v.sjafor,v.eier):null,av:S.meg?.id||'',rutet:false,opprettet:new Date().toISOString(),fraForslag:x.deler.map(d=>d.nr).join(',')}));
-  for(const f of x.fl){const r=f.rec;await addStop(ref.id,{navn:r.navn,adresse:r.adresse,postnr:r.postnr,poststed:r.poststed,telefon:r.telefon,merknad:r.merknad,ordrenr:r.ordrenr,lappQr:r.lappQr||''})}
-  S.confirm=null;go({v:'tur',id:ref.id});S.tab='lapper';render()}
+  const id=await lagTurAvForslag(x,valg);
+  S.confirm=null;go({v:'tur',id});S.tab='lapper';render()}
+async function lagAlleForslag(b){
+  const kap=+(S.soner?.kapasitet)||30,t=turForslag(kap).filter(x=>!x.utenSone);
+  for(let i=0;i<t.length;i++){b.textContent=`Lager tur ${i+1} av ${t.length} …`;await lagTurAvForslag(t[i],'ingen')}
+  S.confirm=null;S.adminTab='oversikt';LS.set('atab','oversikt');render();scrollTo(0,0)}
+/* Plukkliste til lageret: én side per tur, sortert på sone, postnummer og gate. */
+function skrivUtPlukklister(){
+  const kap=+(S.soner?.kapasitet)||30,t=turForslag(kap).filter(x=>!x.utenSone),w=window.open('','_blank');if(!w)return;
+  const rad=f=>{const r=f.rec,z=soneFor(f.postnr);return `<tr><td>${z?z.nr:''}</td><td>${esc(r.postnr)}</td><td>${esc(r.adresse)}</td><td>${esc(r.navn)}</td><td>${esc(r.ordrenr||'')}</td><td>${f.retur?'Retur':''}</td><td class="x"></td></tr>`};
+  const sortert=fl=>fl.slice().sort((a,b)=>(soneFor(a.postnr)?.nr||99)-(soneFor(b.postnr)?.nr||99)||byAdr(a.rec,b.rec));
+  w.document.write(`<!doctype html><html lang="no"><head><meta charset="utf-8"><title>Plukklister</title><style>
+   @page{size:A4;margin:12mm}body{margin:0;font-family:Arial,Helvetica,sans-serif;font-size:11pt}.s{page-break-after:always;break-after:page}
+   h1{font-size:20pt;margin:0 0 2mm}p{margin:0 0 4mm}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #999;padding:1.5mm 2mm;text-align:left;vertical-align:top}
+   td.x{width:8mm;border:1px solid #111}@media screen{body{padding:12px}.s{margin-bottom:30px}}</style></head><body>
+   ${t.map((x,i)=>`<div class="s"><h1>Tur ${i+1} · ${x.fl.length} blomster</h1><p>${x.deler.map(d=>esc((d.nr?'Sone '+d.nr+': ':'')+forslagTekst(d)+' ('+d.n+')')).join('<br>')}</p>
+   <table><thead><tr><th>Sone</th><th>Postnr</th><th>Adresse</th><th>Mottaker</th><th>Ordrenr</th><th></th><th>✓</th></tr></thead><tbody>${sortert(x.fl).map(rad).join('')}</tbody></table></div>`).join('')}
+   <script>setTimeout(()=>print(),400)<\/script></body></html>`);w.document.close()}
 function sonerView(){
   const l=soner(),st=lagerStatus(),sum=f=>[...st.values()].reduce((a,r)=>a+r[f],0),u=st.get(0);
   const brukt=new Set(l.flatMap(z=>z.postnr||[]));kjentPostnr('0');const mangler=PNR?[...PNR].filter(p=>!brukt.has(p)).sort():[];
@@ -1197,6 +1266,9 @@ document.addEventListener('click',async e=>{
   if(act==='skilt'){skrivUtSkilt();return}
   if(act==='askforslag'){S.confirm='forslag:'+b.dataset.i;render();return}
   if(act==='lagforslag'){b.disabled=true;b.textContent='Lager turen …';await lagTurFraForslag(+b.dataset.i,$('#fsj')?.value||'ingen');return}
+  if(act==='askforslagalle'){S.confirm='forslagalle';render();return}
+  if(act==='lagforslagalle'){b.disabled=true;await lagAlleForslag(b);return}
+  if(act==='plukkliste'){skrivUtPlukklister();return}
   if(act==='soneedit'){S.edit='sone:'+b.dataset.i;S.confirm=null;render();$('#z_navn')?.focus();return}
   if(act==='soneopp'||act==='soned'){const l=soner().map(z=>({...z})),i=+b.dataset.i,j=act==='soneopp'?i-1:i+1;if(j<0||j>=l.length)return;[l[i],l[j]]=[l[j],l[i]];S.edit=null;await lagreSoner(l);return}
   if(act==='nysone'){const l=soner().map(z=>({...z}));l.push({navn:'Ny sone',farge:FARGER[l.length%FARGER.length][1],postnr:[]});await lagreSoner(l);S.edit='sone:'+(l.length-1);render();$('#z_navn')?.select();return}
