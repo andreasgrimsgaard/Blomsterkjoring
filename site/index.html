@@ -1059,6 +1059,8 @@ function adminerView(){
    <div class="row" style="margin-top:10px"><button>Lagre teksten</button>${S.smsMal?.admin?'<button type="button" class="ghost small" data-act="adminmalreset">Tilbake til standardteksten</button>':''}</div>
    <label>Slik blir den for ${esc(eks.navn||'en administrator')}</label><div class="note" style="white-space:pre-wrap;border:1px solid var(--line);border-radius:8px;padding:10px 12px">${esc(adminSmsTekst(eks))}</div></form></details>
   <p class="note">Slettede administratorer kommer ikke inn på admin-siden lenger. De kan legges til igjen senere med samme e-post.</p>`}
+// Bryns Blomster betaler laget 90 kr per levert blomst.
+const KR_PER_LEVERT=90,kr=n=>n.toLocaleString('nb-NO')+' kr';
 function rapportView(){
   const all=S.blomster,lev=all.filter(b=>b.status==='levert').length,ih=all.filter(b=>b.status==='ikkehjemme').length;
   const per={};for(const t of S.turer){const k=t.eier||('n:'+String(t.sjafor||'').trim().toLowerCase());const l=stopsOf(t.id);
@@ -1066,11 +1068,12 @@ function rapportView(){
   const rader=Object.values(per).sort((a,b)=>b.d-a.d||a.navn.localeCompare(b.navn,'nb'));
   const g={};for(const b of all){const k=b.postnr||'?';(g[k]??={n:0,d:0,i:0,p:b.poststed}).n++;if(b.status==='levert')g[k].d++;if(b.status==='ikkehjemme')g[k].i++}
   return `<h2>Totalt</h2><div class="panel"><div class="row" style="gap:24px"><div><div class="score">${all.length}</div><div class="note">blomster</div></div><div><div class="score" style="color:var(--green)">${lev}</div><div class="note">levert</div></div><div><div class="score" style="color:var(--amber)">${ih}</div><div class="note">ikke levert</div></div><div><div class="score">${all.length-lev-ih}</div><div class="note">ikke kjørt</div></div></div>
+  <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)"><div class="note">Tjent hittil</div><div class="score" style="color:var(--green)">${kr(lev*KR_PER_LEVERT)}</div><div class="note">${lev} leverte blomster × ${KR_PER_LEVERT} kr</div></div>
   <div class="row" style="margin-top:12px"><button data-act="csv" ${all.length?'':'disabled'}>Last ned fakturagrunnlag (Excel/CSV)</button></div></div>
   ${brynsPanel()}
-  <h2>Levert per sjåfør</h2><div class="scroll"><table class="rap"><thead><tr><th>Sjåfør</th><th class="n">Turer</th><th class="n">Blomster</th><th class="n">Levert</th><th class="n">Ikke levert</th></tr></thead><tbody>
-  ${rader.map(x=>`<tr><td>${esc(x.navn)}</td><td class="n">${x.turer}</td><td class="n">${x.n}</td><td class="n">${x.d}</td><td class="n">${x.i}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">Ingen turer ennå.</td></tr>'}
-  ${rader.length?`<tr class="kom"><th>Totalt</th><th class="n">${S.turer.length}</th><th class="n">${all.length}</th><th class="n">${lev}</th><th class="n">${ih}</th></tr>`:''}</tbody></table></div>
+  <h2>Levert per sjåfør</h2><div class="scroll"><table class="rap"><thead><tr><th>Sjåfør</th><th class="n">Turer</th><th class="n">Blomster</th><th class="n">Levert</th><th class="n">Ikke levert</th><th class="n">Tjent</th></tr></thead><tbody>
+  ${rader.map(x=>`<tr><td>${esc(x.navn)}</td><td class="n">${x.turer}</td><td class="n">${x.n}</td><td class="n">${x.d}</td><td class="n">${x.i}</td><td class="n">${kr(x.d*KR_PER_LEVERT)}</td></tr>`).join('')||'<tr><td colspan="6" class="mut">Ingen turer ennå.</td></tr>'}
+  ${rader.length?`<tr class="kom"><th>Totalt</th><th class="n">${S.turer.length}</th><th class="n">${all.length}</th><th class="n">${lev}</th><th class="n">${ih}</th><th class="n">${kr(lev*KR_PER_LEVERT)}</th></tr>`:''}</tbody></table></div>
   <h2>Per kommune og postnummer</h2><div class="scroll"><table class="rap"><thead><tr><th>Postnr</th><th>Sted</th><th class="n">Totalt</th><th class="n">Levert</th><th class="n">Ikke levert</th></tr></thead><tbody>
   ${(()=>{const km={};for(const [k,v] of Object.entries(g))(km[kommune(k)]??=[]).push([k,v]);
     return Object.keys(km).sort((a,b)=>(a==='Annet')-(b==='Annet')||a.localeCompare(b,'nb')).map(n=>{const r=km[n].sort((a,b)=>a[0].localeCompare(b[0])),sum=f=>r.reduce((x,[,v])=>x+v[f],0);
@@ -1154,7 +1157,7 @@ function lastNedCsv(){
   const rows=[['Sjåfør','Ordrenr','Mottaker','Adresse','Kommune','Postnr','Poststed','Status','Tidspunkt','Retur mottatt','QR skannet','QR-kode'].map(q).join(';')];
   for(const b of S.blomster.slice().sort(byKommune))rows.push([turNavn(S.turer.find(t=>t.id===b.tur)||{sjafor:''}),b.ordrenr||'',b.navn,b.adresse,kommune(b.postnr),b.postnr,b.poststed,st[b.status]||b.status,b.tid?new Date(b.tid).toLocaleString('nb-NO'):'',b.status==='ikkehjemme'?(b.returMottatt?new Date(b.returMottatt).toLocaleString('nb-NO'):'Nei'):'',b.status==='venter'?'':b.qr?'Ja':'Nei',b.qr||''].map(q).join(';'));
   const lev=S.blomster.filter(b=>b.status==='levert').length;
-  rows.push('',[q('Totalt'),S.blomster.length].join(';'),[q('Levert'),lev].join(';'),[q('Ikke levert'),S.blomster.filter(b=>b.status==='ikkehjemme').length].join(';'),[q('Ikke kjørt'),S.blomster.filter(b=>b.status==='venter').length].join(';'));
+  rows.push('',[q('Totalt'),S.blomster.length].join(';'),[q('Levert'),lev].join(';'),[q('Ikke levert'),S.blomster.filter(b=>b.status==='ikkehjemme').length].join(';'),[q('Ikke kjørt'),S.blomster.filter(b=>b.status==='venter').length].join(';'),'',[q('Kroner per levert blomst'),KR_PER_LEVERT].join(';'),[q('Tjent hittil (kr)'),lev*KR_PER_LEVERT].join(';'));
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}));
   a.download=`fakturagrunnlag-blomsterkjoring-${new Date().toISOString().slice(0,10)}.csv`;document.body.appendChild(a);a.click();a.remove()}
 function render(){
