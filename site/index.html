@@ -574,13 +574,24 @@ async function bildeTilJpeg(bmp,max=2000){const sc=Math.min(1,max/Math.max(bmp.w
 function fraClaude(l){const m=[];if(l.bedrift&&l.mottaker&&l.bedrift!==l.mottaker)m.push('Bedrift: '+l.bedrift);if(l.co)m.push('C/O '+l.co);if(l.levinfo)m.push(l.levinfo);
   const dn=dorNabo(l.dor,l.nabo,l.dor_nabo);if(dn)m.unshift(dn);
   return{navn:l.mottaker||l.bedrift||'',adresse:l.adresse||'',postnr:String(l.postnr||'').replace(/\D/g,'').slice(0,4),poststed:tc(l.poststed||''),telefon:String(l.telefon||'').replace(/[^\d+]/g,''),merknad:m.join('. '),ordrenr:String(l.ordrenr||'').replace(/\D/g,''),usikker:!!l.usikker}}
-async function lesMedClaude(bmp,maks=2000){
-  const u=window.firebase?.auth?.().currentUser;if(!CFG.lappLeser||S.demo||!u)return null;
-  const token=await u.getIdToken();const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),25000);
+async function lesMedClaude(bmp,maks=2000,nyttToken=false){
+  if(!CFG.lappLeser||S.demo||!window.firebase?.auth)return null;
+  const a=firebase.auth();let u=a.currentUser;
+  // Innloggingen kan være på vei tilbake (appen nettopp åpnet / telefonen våknet). Vent litt i stedet for å gi opp.
+  if(!u)u=await new Promise(ok=>{const t=setTimeout(()=>{av();ok(a.currentUser)},6000);const av=a.onAuthStateChanged(x=>{if(x){clearTimeout(t);av();ok(x)}})});
+  if(!u){const e=new Error('ikke innlogget');e.status=401;throw e}
+  const token=await u.getIdToken(nyttToken);const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),30000);
   try{const r=await fetch(CFG.lappLeser.replace(/\/$/,'')+'/les',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({bilde:await bildeTilJpeg(bmp,maks),media_type:'image/jpeg'})});
-    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.feil||('feil '+r.status));
+    const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.feil||('feil '+r.status));e.status=r.status;throw e}
     return(j.lapper||[]).map(fraClaude).filter(r=>(r.navn||r.adresse)&&!erButikk(r))}
   finally{clearTimeout(tm)}}
+/* Prøver Urædd AI opptil tre ganger (travelt hos Claude, dårlig dekning, utløpt innlogging) før telefonen leser selv. */
+async function lesMedClaudeIgjen(bmp,maks,steg){let feil;
+  for(let k=0;k<3;k++){
+    if(k){steg?.(`Urædd AI svarte ikke, prøver igjen (${k+1} av 3) …`);await new Promise(ok=>setTimeout(ok,k===1?1500:4000))}
+    try{return await lesMedClaude(bmp,maks,k>0&&feil?.status===401)}
+    catch(e){feil=e;console.warn('Urædd AI feilet:',e?.status,e?.message);if(e?.status===400||e?.status===413||e?.status===403)break}}
+  throw feil}
 /* Leser ett bilde. Prøver flere bildebehandlinger til mottakeren er funnet. */
 const komplett=l=>l.filter(r=>r.adresse&&/^\d{4}$/.test(String(r.postnr||''))&&kjentPostnr(r.postnr)).length;
 async function lesLapp(file,steg){
@@ -591,7 +602,7 @@ async function lesLapp(file,steg){
   if(snu){steg?.('snur bildet …');const c=await prepV(bmp,{mode:'farge',rot:snu,max:3000});bmp.close?.();bmp=await createImageBitmap(c);info={};await qrFraBilde(bmp,info).catch(()=>[])}
   let claudeFeil='';
   if(CFG.lappLeser&&!S.demo){steg?.('Urædd AI leser lappen …');
-    try{const list=await lesMedClaude(bmp);if(list){bmp.close?.();return{list,text:'',qrs,claude:true}}}
+    try{const list=await lesMedClaudeIgjen(bmp,2000,steg);if(list){bmp.close?.();return{list,text:'',qrs,claude:true}}}
     catch(e){claudeFeil=e?.name==='AbortError'?'Urædd AI brukte for lang tid':(e?.message||String(e));steg?.('Urædd AI svarte ikke, telefonen leser selv …')}}
   const w=await ocrWorker();
   const forsok=[];
@@ -631,7 +642,8 @@ async function readPhotos(files){
       if(list.length){q.state=(halv.length?`${halv.length} lapp${halv.length>1?'er':''} mangler adresse eller postnummer. Ta et nytt bilde, eller trykk «Rett». `:'')+(usikre&&!halv.length?`Noe var vanskelig å lese på ${usikre>1?usikre+' lapper':'én lapp'}. Sjekk navn og adresse mot lappen. `:'')+(ny?`${ny} lapp${ny>1?'er':''} lagt til. Sjekk at alt stemmer.`:'')+(dup?` ${dup} var allerede lest inn.`:'')+(qrs.length?'':' Fant ingen QR-kode i bildet. Har du tatt bilde av lappen uten QR-kode? Ta nytt bilde av lappen MED QR‑kode.')}
       else if(claude){q.state='Urædd AI fant ingen kjørelapp i bildet. Ta et nytt bilde der hele lappen er synlig, eller skriv inn selv.';q.bad=true}
       else{q.state=erKjorelapp(text)?'fant ikke mottakeren på lappen. Ta et nytt bilde rett ovenfra med hele lappen synlig, gjerne med lommelykt på.':'fant ingen lapp i bildet. Ta et nytt bilde nærmere, med lommelykt på hvis det er mørkt, eller skriv inn selv.';q.bad=true}
-      if(claudeFeil)console.warn('Claude-lesing feilet, brukte Tesseract:',claudeFeil);
+      if(claudeFeil){console.warn('Claude-lesing feilet, brukte Tesseract:',claudeFeil);
+        if(list.length){q.bad=true;q.state=`Urædd AI svarte ikke (${claudeFeil}), så telefonen leste lappen selv og kan ha lest feil. Sjekk navn og adresse og trykk «Rett», eller slett og ta bildet på nytt. `+q.state}}
       q.done=true}
     catch(e){q.state='noe gikk galt: '+(e?.message||e)+'. Prøv igjen.';q.done=true;q.bad=true;q.file=null}
     render()}}
@@ -1354,7 +1366,7 @@ async function mkLes(){
   MK.res={leser:'Leser lappen …'};mkVis();
   const steg=m=>{if(MK?.res?.leser){MK.res.leser=m.replace(/^\w/,x=>x.toUpperCase());mkVis()}};
   let l=null;
-  try{l=await lesMedClaude(c,1568)}catch(e){steg('Urædd AI svarte ikke, telefonen leser selv …')}
+  try{l=await lesMedClaudeIgjen(c,1568,steg)}catch(e){steg('Urædd AI svarte ikke, telefonen leser selv …')}
   if(!l){let res;try{res=await Promise.race([lesLapp(c,steg),new Promise((_,f)=>setTimeout(()=>f(new Error('tid')),45000))])}catch{res={list:[]}}l=res.list||[]}
   if(!MK)return;
   const r=l.find(x=>/^\d{4}$/.test(String(x.postnr||'')))||l[0]||{};

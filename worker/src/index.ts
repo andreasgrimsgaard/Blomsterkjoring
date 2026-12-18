@@ -155,27 +155,45 @@ export default {
     if (!bilde || !MEDIA.has(mediaType)) return svar({ feil: "Mangler bilde" }, 400, h);
     if (bilde.length > MAKS_BASE64) return svar({ feil: "Bildet er for stort" }, 413, h);
 
-    const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 0, timeout: 20_000 });
+    const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 0 });
+    const spor = (model: string, timeout: number) =>
+      client.beta.messages.create(
+        {
+          model,
+          max_tokens: 16000,
+          betas: ["server-side-fallback-2026-07-01"],
+          fallbacks: "default",
+          output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
+          messages: [
+            {
+              role: "user",
+              content: [
+                {
+                  type: "image",
+                  source: { type: "base64", media_type: mediaType as "image/jpeg" | "image/png" | "image/webp", data: bilde },
+                },
+                { type: "text", text: PROMPT },
+              ],
+            },
+          ],
+        },
+        { timeout },
+      );
     try {
-      const res = await client.beta.messages.create({
-        model: "claude-opus-5-5",
-        max_tokens: 16000,
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
-        output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
-        messages: [
-          {
-            role: "user",
-            content: [
-              {
-                type: "image",
-                source: { type: "base64", media_type: mediaType as "image/jpeg" | "image/png" | "image/webp", data: bilde },
-              },
-              { type: "text", text: PROMPT },
-            ],
-          },
-        ],
-      });
+      let res;
+      try {
+        res = await spor("claude-opus-5-5", 14_000);
+      } catch (e) {
+        // Travelt (fartsgrense / overbelastet) eller tregt: prøv en annen modell, som har egne grenser.
+        const travelt =
+          e instanceof Anthropic.RateLimitError ||
+          e instanceof Anthropic.APIConnectionError ||
+          e instanceof Anthropic.InternalServerError ||
+          (e instanceof Anthropic.APIError && (e.status === 529 || e.status === 503));
+        if (!travelt) throw e;
+        console.log("Opus feilet, prøver Sonnet:", e instanceof Anthropic.APIError ? e.status : String(e));
+        res = await spor("claude-sonnet-5-5", 12_000);
+      }
       if (res.stop_reason === "refusal") return svar({ feil: "Claude ville ikke lese bildet" }, 422, h);
       if (res.stop_reason === "max_tokens") return svar({ feil: "Svaret ble for langt" }, 502, h);
       const json = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
