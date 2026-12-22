@@ -123,6 +123,8 @@ async function sjekkBruker(token: string, env: Env): Promise<string | null> {
   const url = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROSJEKT}/databases/(default)/documents/data/hoved/innstillinger/lager?mask.fieldPaths=adresse`;
   const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
   // 200: dokumentet finnes og brukeren har tilgang. 404: tilgang, men ingen lageradresse satt ennå.
+  // Kvote brukt opp eller feil hos Google er ikke det samme som manglende tilgang.
+  if (res.status === 429 || res.status >= 500) throw new Error(`Firestore ${res.status}`);
   if (res.status !== 200 && res.status !== 404) return null;
   godkjent.set(p.sub, Math.min(naa + 10 * 60_000, (p.exp ?? 0) * 1000));
   return p.sub;
@@ -138,7 +140,13 @@ export default {
     if (!h["Access-Control-Allow-Origin"]) return svar({ feil: "Ikke tillatt fra denne siden" }, 403, h);
 
     const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-    const uid = token ? await sjekkBruker(token, env).catch(() => null) : null;
+    let uid: string | null;
+    try {
+      uid = token ? await sjekkBruker(token, env) : null;
+    } catch (e) {
+      console.error("Innloggingssjekk feilet:", String(e));
+      return svar({ feil: "Fikk ikke sjekket innloggingen hos Firebase" }, 503, h);
+    }
     if (!uid) return svar({ feil: "Ikke innlogget som sjåfør eller admin" }, 401, h);
 
     const { success } = await env.BEGRENSNING.limit({ key: uid });
@@ -204,6 +212,10 @@ export default {
       }));
       return svar({ lapper }, 200, h);
     } catch (e) {
+      console.error("Lesing feilet:", e instanceof Anthropic.APIError ? `${e.status} ${e.message}` : String(e));
+      // Tom saldo eller nådd forbruksgrense hjelper det ikke å prøve igjen på. Appen gir seg på 402.
+      if (e instanceof Anthropic.APIError && (e.status === 402 || /credit balance|usage limits/i.test(e.message)))
+        return svar({ feil: "Claude-kontoen er tom for kreditt eller har nådd forbruksgrensen" }, 402, h);
       if (e instanceof Anthropic.RateLimitError) return svar({ feil: "Claude har for mye å gjøre, prøv igjen om litt" }, 429, h);
       if (e instanceof Anthropic.AuthenticationError) return svar({ feil: "API-nøkkelen til Claude er feil" }, 500, h);
       if (e instanceof Anthropic.PermissionDeniedError) return svar({ feil: "Claude-kontoen mangler tilgang eller kreditt" }, 500, h);

@@ -586,22 +586,22 @@ async function lesMedClaude(bmp,maks=2000,nyttToken=false){
     return(j.lapper||[]).map(fraClaude).filter(r=>(r.navn||r.adresse)&&!erButikk(r))}
   finally{clearTimeout(tm)}}
 /* Prøver Urædd AI opptil tre ganger (travelt hos Claude, dårlig dekning, utløpt innlogging) før telefonen leser selv. */
-async function lesMedClaudeIgjen(bmp,maks,steg){let feil;
-  for(let k=0;k<3;k++){
-    if(k){steg?.(`Urædd AI svarte ikke, prøver igjen (${k+1} av 3) …`);await new Promise(ok=>setTimeout(ok,k===1?1500:4000))}
+async function lesMedClaudeIgjen(bmp,maks,steg,ganger=3){let feil;
+  for(let k=0;k<ganger;k++){
+    if(k){steg?.(`Urædd AI svarte ikke, prøver igjen (${k+1} av ${ganger}) …`);await new Promise(ok=>setTimeout(ok,k===1?1500:4000))}
     try{return await lesMedClaude(bmp,maks,k>0&&feil?.status===401)}
-    catch(e){feil=e;console.warn('Urædd AI feilet:',e?.status,e?.message);if(e?.status===400||e?.status===413||e?.status===403)break}}
+    catch(e){feil=e;console.warn('Urædd AI feilet:',e?.status,e?.message);if([400,402,403,413].includes(e?.status))break}}
   throw feil}
 /* Leser ett bilde. Prøver flere bildebehandlinger til mottakeren er funnet. */
 const komplett=l=>l.filter(r=>r.adresse&&/^\d{4}$/.test(String(r.postnr||''))&&kjentPostnr(r.postnr)).length;
-async function lesLapp(file,steg){
+async function lesLapp(file,steg,utenAI=false){
   let bmp=await createImageBitmap(file);let info={};
   const qrs=await qrFraBilde(bmp,info).catch(()=>[]);
   // QR-koden viser hvilken vei lappen ligger. Snu bildet så teksten blir vannrett.
   const snu=info.vinkel==null?0:((Math.round(-info.vinkel/90)*90)%360+360)%360;
   if(snu){steg?.('snur bildet …');const c=await prepV(bmp,{mode:'farge',rot:snu,max:3000});bmp.close?.();bmp=await createImageBitmap(c);info={};await qrFraBilde(bmp,info).catch(()=>[])}
   let claudeFeil='';
-  if(CFG.lappLeser&&!S.demo){steg?.('Urædd AI leser lappen …');
+  if(!utenAI&&CFG.lappLeser&&!S.demo){steg?.('Urædd AI leser lappen …');
     try{const list=await lesMedClaudeIgjen(bmp,2000,steg);if(list){bmp.close?.();return{list,text:'',qrs,claude:true}}}
     catch(e){claudeFeil=e?.name==='AbortError'?'Urædd AI brukte for lang tid':(e?.message||String(e));steg?.('Urædd AI svarte ikke, telefonen leser selv …')}}
   const w=await ocrWorker();
@@ -1338,18 +1338,30 @@ function mkAnt(){if(!MK)return;const idag=new Date().toDateString(),meg=mittNavn
   const e=MK.el.querySelector('#mkAnt');if(e)e.textContent=ant?`Du har tatt imot ${ant} i dag`:''}
 function mkVis(){if(!MK)return;const r=MK.res,el=MK.el,boks=el.querySelector('#mkRes');mkAnt();
   if(!r){el.style.background='#111';el.style.color='#fff';boks.innerHTML=`<div class="mkstor" style="font-size:22px;opacity:.85">${esc(MK.msg||'Hold lappen under kameraet og trykk «Scan».')}</div>`;mkKnapp();return}
-  if(r.leser){el.style.background='#111';el.style.color='#fff';boks.innerHTML=`<div class="mkstor" style="font-size:24px"><span class="spin"></span>${esc(r.leser)}</div>`;mkKnapp();return}
+  if(r.leser){el.style.background='#111';el.style.color='#fff';boks.innerHTML=`<div class="mkstor" style="font-size:24px"><span class="spin"></span>${esc(r.leser)}</div>
+    <button type="button" id="mkSelv" style="margin-top:16px;min-height:52px">Skriv postnummeret selv</button>`;
+    boks.querySelector('#mkSelv').addEventListener('click',mkSelv);mkKnapp();return}
   const z=soneFor(r.postnr),bg=z?z.farge:'#ffffff',fg=z?tekstPaa(bg):'#111';el.style.background=bg;el.style.color=fg;
   if(r.sporPostnr||!z&&!r.postnr){boks.innerHTML=`<div class="mkstor" style="font-size:26px">${r.postnr?'Fant ikke sone for '+esc(r.postnr):'Fikk ikke lest postnummeret'}</div>
     <form id="mkPnrF" class="row" style="justify-content:center;margin-top:10px"><input id="mkPnr" inputmode="numeric" maxlength="4" pattern="\\d{4}" placeholder="Postnr" value="${esc(r.postnr||'')}" style="width:9ch;font-size:28px;text-align:center" required><button class="pri" style="min-height:56px">Vis sone</button></form>
-    <div class="note" style="color:inherit;opacity:.8">Skriv postnummeret fra lappen${r.ordrenr?` (ordre ${esc(r.ordrenr)})`:''}.</div>`;
+    <div class="note" style="color:inherit;opacity:.8">Skriv postnummeret fra lappen${r.ordrenr?` (ordre ${esc(r.ordrenr)})`:''}.</div>${mkFeil(r)}`;
     const inp=boks.querySelector('#mkPnr');inp.focus();
     boks.querySelector('#mkPnrF').addEventListener('submit',e=>{e.preventDefault();const p=inp.value.replace(/\D/g,'');if(p.length===4)mkLagre({...r,postnr:p,sporPostnr:false,manuell:true})});mkKnapp();return}
   boks.innerHTML=`<div class="mknr">${z?z.nr:'?'}</div><div class="mkstor">${z?esc(z.navn):'Uten sone'}</div>
    <div style="font-size:20px;margin-top:6px">${esc(r.postnr)} ${esc(r.poststed||'')}${r.navn?` · ${esc(r.navn)}`:''}</div>
-   <div style="font-size:16px;opacity:.85;margin-top:4px">${r.fra?`Allerede tatt imot ${klokke(r.fra.tid)}${r.fra.av?' av '+esc(r.fra.av):''}`:'Registrert som mottatt'}${r.ordrenr?` · ordre ${esc(r.ordrenr)}`:''}${z?'':'. Legg den på plassen «Uten sone».'}</div>
+   <div style="font-size:16px;opacity:.85;margin-top:4px">${r.fra?`Allerede tatt imot ${klokke(r.fra.tid)}${r.fra.av?' av '+esc(r.fra.av):''}`:'Registrert som mottatt'}${r.ordrenr?` · ordre ${esc(r.ordrenr)}`:''}${z?'':'. Legg den på plassen «Uten sone».'}</div>${mkFeil(r)}
    <div class="row" style="justify-content:center;margin-top:12px"><button type="button" class="small" id="mkRett" style="background:transparent;color:inherit;border-color:currentColor">Feil postnummer?</button></div>`;
   boks.querySelector('#mkRett').addEventListener('click',()=>{MK.res={...r,sporPostnr:true};mkVis()});mkKnapp()}
+/* Viser hvorfor Urædd AI ikke svarte, så feilen kan meldes videre. */
+function mkFeil(r){return r.aiFeil?`<div style="font-size:14px;opacity:.85;margin-top:8px">Urædd AI svarte ikke: ${esc(r.aiFeil)}${r.manuell||r.sporPostnr?'':'. Telefonen leste lappen selv, så sjekk postnummeret mot lappen'}.</div>`:''}
+/* Avbryter lesingen og lar brukeren skrive postnummeret. Ordrenummeret hentes fra QR-koden hvis den er med i bildet. */
+async function mkSelv(){const bilde=MK?.bilde;if(!MK?.res?.leser)return;MK.nr++;const nr=MK.nr;
+  MK.res={sporPostnr:true,ordrenr:'',postnr:'',lappQr:'',aiFeil:MK.aiFeil};mkVis();
+  const q=bilde?(await qrFraBilde(bilde).catch(()=>[])).find(ordreFraQr):'';
+  if(q&&MK?.nr===nr&&MK.res?.sporPostnr){const fra=mkMottatt(ordreFraQr(q));
+    if(fra?.postnr){MK.res={...fra,fra};mkLyd(true);mkVis();return}
+    const inp=MK.el.querySelector('#mkPnr'),v=inp?.value||'';Object.assign(MK.res,{ordrenr:ordreFraQr(q),lappQr:q});
+    mkVis();const ny=MK.el.querySelector('#mkPnr');if(ny)ny.value=v}}
 /* Knappen nederst: «Scan» første gang, deretter «Ny scan». Låst mens lappen leses. */
 function mkKnapp(){const b=MK?.el.querySelector('#mkScan');if(!b)return;const v=MK.el.querySelector('video');
   b.disabled=!!MK.res?.leser||!MK.stream||!(v?.readyState>=2);b.textContent=MK.res&&!MK.res.leser?'Ny scan':'Scan'}
@@ -1363,17 +1375,20 @@ async function mkLagre(r){
    så opplastingen går fort. Svarer ikke Claude, leser telefonen selv (Tesseract, tregere). */
 async function mkLes(){
   const v=MK.el.querySelector('video'),c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
-  MK.res={leser:'Leser lappen …'};mkVis();
-  const steg=m=>{if(MK?.res?.leser){MK.res.leser=m.replace(/^\w/,x=>x.toUpperCase());mkVis()}};
+  const nr=MK.nr=(MK.nr||0)+1;MK.bilde=c;MK.res={leser:'Leser lappen …'};mkVis();
+  const steg=m=>{if(MK?.nr===nr&&MK.res?.leser){MK.res.leser=m.replace(/^\w/,x=>x.toUpperCase());mkVis()}};
   let l=null;
-  try{l=await lesMedClaudeIgjen(c,1568,steg)}catch(e){steg('Urædd AI svarte ikke, telefonen leser selv …')}
-  if(!l){let res;try{res=await Promise.race([lesLapp(c,steg),new Promise((_,f)=>setTimeout(()=>f(new Error('tid')),45000))])}catch{res={list:[]}}l=res.list||[]}
-  if(!MK)return;
+  // Svarte ikke AI-en på forrige lapp, prøves den bare én gang, så køen på lageret ikke stopper.
+  try{l=await lesMedClaudeIgjen(c,1568,steg,MK.aiFeil?1:3);if(MK?.nr===nr)MK.aiFeil=''}
+  catch(e){if(MK?.nr!==nr)return;MK.aiFeil=e?.name==='AbortError'?'brukte for lang tid':(e?.message||String(e));steg('Urædd AI svarte ikke, telefonen leser selv …')}
+  if(MK?.nr!==nr)return;
+  if(!l){let res;try{res=await Promise.race([lesLapp(c,steg,true),new Promise((_,f)=>setTimeout(()=>f(new Error('tid')),45000))])}catch{res={list:[]}}l=res.list||[]}
+  if(MK?.nr!==nr)return;
   const r=l.find(x=>/^\d{4}$/.test(String(x.postnr||'')))||l[0]||{};
   const pn=String(r.postnr||'').replace(/\D/g,'').slice(0,4),ordrenr=String(r.ordrenr||'').replace(/\D/g,'');
   const fra=mkMottatt(ordrenr);
-  if(fra&&fra.postnr){navigator.vibrate?.(60);MK.res={...fra,fra};mkLyd(true);mkVis();return}
-  const ut={navn:r.navn||'',adresse:r.adresse||'',postnr:pn,poststed:r.poststed||'',telefon:r.telefon||'',merknad:r.merknad||'',ordrenr,lappQr:''};
+  if(fra&&fra.postnr&&(fra.adresse||!r.adresse)){navigator.vibrate?.(60);MK.res={...fra,fra};mkLyd(true);mkVis();return}
+  const ut={navn:r.navn||'',adresse:r.adresse||'',postnr:pn,poststed:r.poststed||'',telefon:r.telefon||'',merknad:r.merknad||'',ordrenr,lappQr:fra?.lappQr||'',aiFeil:MK.aiFeil,...(fra?{fra}:{})};
   if(!/^\d{4}$/.test(pn)||!kjentPostnr(pn)){MK.res={...ut,sporPostnr:true};mkLyd(false);mkVis();return}
   await mkLagre(ut)}
 async function mottakStart(){
