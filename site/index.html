@@ -223,7 +223,17 @@ const tellTur=(id,liste)=>{const l=liste.filter(b=>b.tur===id);return{n:l.length
 const stopsOf=id=>S.blomster.filter(b=>b.tur===id);
 const ordered=id=>stopsOf(id).sort((a,b)=>(a.rek??1e9)-(b.rek??1e9)||String(a.opprettet).localeCompare(String(b.opprettet)));
 const go=v=>{S.view=v;LS.set('view',v);S.edit=null;S.confirm=null;window.scrollTo(0,0);render()};
-async function guard(p){try{await p}catch(e){S.err=e?.code==='quota_exceeded'?'Databasen er full.':e?.code==='permission_denied'?'Du har ikke lov til å lagre her. Be eieren gi deg tilgang som bidragsyter.':'Kunne ikke lagre: '+(e?.message||e);render()}}
+/* Skriving som databasen ikke har bekreftet ennå. Etter 6 sekunder får brukeren beskjed, så ingen tror at alt er lagret. */
+const ventende=new Set();
+const antVenter=()=>[...ventende].filter(v=>Date.now()-v.t>6000).length;
+const venterTekst=n=>n===1?'1 endring er ikke lagret i databasen ennå. Ikke logg ut.':`${n} endringer er ikke lagret i databasen ennå. Ikke logg ut.`;
+function visVenter(){const n=antVenter();if(n===S.venter)return;S.venter=n;
+  let e=document.querySelector('#venterLagring');if(!n){e?.remove();return}
+  if(!e){e=document.createElement('div');e.id='venterLagring';e.setAttribute('role','status');e.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#ffc400;color:#1d1413;padding:8px 14px;font-weight:600;font-size:15px;text-align:center;pointer-events:none';document.body.appendChild(e)}
+  e.textContent=venterTekst(n)}
+async function guard(p){const v={t:Date.now()};ventende.add(v);setTimeout(visVenter,6100);
+  try{await p}catch(e){S.err=e?.code==='quota_exceeded'?'Databasen er full.':e?.code==='permission_denied'?'Du har ikke lov til å lagre her. Be eieren gi deg tilgang som bidragsyter.':'Kunne ikke lagre: '+(e?.message||e);render()}
+  finally{ventende.delete(v);visVenter()}}
 
 /* ---------- lagring: Firebase med lagkode, ellers demo på denne enheten ---------- */
 const CFG=window.BLOMST_CONFIG||{};
@@ -307,6 +317,9 @@ async function init(){
   loadAdr();
   if(!CFG.firebase){S.demo=true;S.role='admin';const db=localDb();db.top=p=>db.collection('top/'+p);db.topDoc=p=>db.doc('top/'+p);start(db);return}
   if(!firebase.apps.length)firebase.initializeApp(CFG.firebase);
+  // Lagre databasen på telefonen: ulagrede registreringer overlever at siden lastes på nytt, og en ny åpning
+  // innen 30 minutter leser bare det som er endret (dagskvoten på 50 000 lesinger ble brukt opp 22.12.2026).
+  try{await firebase.firestore().enablePersistence?.({synchronizeTabs:true})}catch(e){console.warn('Uten lokal lagring:',e?.code||e)}
   firebase.auth().onAuthStateChanged(async u=>{
     if(S.db||S.loggerUt||S.loggerInn)return;
     if(u&&adminLenke?.p&&String(u.email||'').toLowerCase()!==adminLenke.epost.toLowerCase()){S.loggerUt=true;await firebase.auth().signOut();S.loggerUt=false;u=null}
@@ -416,7 +429,14 @@ async function leggTilSjaforer(linjer){
     if(!navn&&!tlf)continue;if(tlf&&finnes.has(tlf)){hopp++;continue}if(tlf)finnes.add(tlf);
     await guard(S.db.topDoc('koder/'+nyKode()).set({navn,telefon:tlf,aktiv:true,opprettet:new Date().toISOString()}));n++}
   return{n,hopp}}
-async function loggUt(){try{await firebase.auth().signOut()}catch{}LS.set('view',{v:'home'});location.reload()}
+async function loggUt(){
+  const fs=S.demo?null:firebase.firestore();
+  // Ikke la navn og adresser ligge igjen på telefonen, men behold dem hvis noe ennå ikke er lagret.
+  const alt=fs?await Promise.race([fs.waitForPendingWrites().then(()=>true),new Promise(ok=>setTimeout(()=>ok(false),5000))]).catch(()=>false):false;
+  if(fs&&!alt&&!S.loggUtLikevel){S.loggUtLikevel=true;S.err='Noe er ikke lagret i databasen ennå, så du er ikke logget ut. Vent litt, eller trykk «Logg ut» en gang til for å logge ut likevel.';render();return}
+  try{await firebase.auth().signOut()}catch{}
+  if(alt)try{await fs.terminate();await fs.clearPersistence()}catch{}
+  LS.set('view',{v:'home'});location.reload()}
 function start(db){
   S.db=db;
   const t0=setTimeout(()=>{S.slow=true;render()},10000);
